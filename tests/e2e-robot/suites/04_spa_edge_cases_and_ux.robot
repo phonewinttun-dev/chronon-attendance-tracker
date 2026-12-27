@@ -37,6 +37,7 @@ Setup Edge Case Suite
 
     Page Should Not Contain Element    xpath://a[@href='users']
     Page Should Not Contain Element    xpath://a[@href='roles']
+    Page Should Not Contain Element    xpath://a[@href='holidays']
 
     Go To    ${WEB_URL}/users
     Wait For Blazor Ready
@@ -58,6 +59,11 @@ Setup Edge Case Suite
         Location Should Contain    ${route}
         Assert No Blazor Error Banner
     END
+
+    Go To    ${WEB_URL}/holidays
+    Wait For Blazor Ready
+    Page Should Not Contain    Add Holiday
+    Assert No Blazor Error Banner
 
     Go To    ${WEB_URL}/this-route-does-not-exist-xyz
     Wait For Blazor Ready

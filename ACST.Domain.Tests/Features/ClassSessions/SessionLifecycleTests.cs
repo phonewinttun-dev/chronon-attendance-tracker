@@ -1,14 +1,12 @@
 using System.ComponentModel.DataAnnotations;
 using ACST.Database.ApplicationDbContextModels.Models;
 using ACST.Domain.DTOs.ClassSession;
-using ACST.Domain.DTOs.Holiday;
 using ACST.Domain.DTOs.Module;
 using ACST.Domain.DTOs.RecurringSchedule;
 using ACST.Domain.DTOs.Semester;
 using ACST.Domain.Features.Analytics;
 using ACST.Domain.Features.ClassSessions;
 using ACST.Domain.Features.GoogleCalendar;
-using ACST.Domain.Features.Holidays;
 using ACST.Domain.Features.Modules;
 using ACST.Domain.Features.RecurringSchedules;
 using ACST.Domain.Features.Semesters;
@@ -33,7 +31,6 @@ public sealed class SessionLifecycleTests : IAsyncLifetime
     private readonly ClassSessionService _sessions;
     private readonly ModuleService _modules;
     private readonly RecurringScheduleService _schedules;
-    private readonly HolidayService _holidays;
     private readonly SemesterService _semesters;
     private long _semesterId;
     private long _moduleId;
@@ -46,7 +43,6 @@ public sealed class SessionLifecycleTests : IAsyncLifetime
         _sessions = new ClassSessionService(_context, calendar, NullLogger<ClassSessionService>.Instance, httpContextAccessor: user);
         _modules = new ModuleService(_context, calendar, _sessions, user);
         _schedules = new RecurringScheduleService(_context, _sessions, calendar, user);
-        _holidays = new HolidayService(_context, calendar);
         _semesters = new SemesterService(_context, calendar, user);
     }
 
@@ -186,28 +182,47 @@ public sealed class SessionLifecycleTests : IAsyncLifetime
         Assert.Equal(before, (await ActiveAsync()).Select(s => (s.Id, s.SessionDate)));
     }
 
-    [Theory]
+    [Fact]
     [Trait("Category", "critical-path")]
-    [InlineData("Not Marked", "Holiday", "Not Marked")]
-    [InlineData("Present", "Present", "Present")]
-    [InlineData("Absent", "Absent", "Absent")]
-    [InlineData("Cancelled", "Cancelled", "Cancelled")]
-    public async Task Holiday_CreateThenDelete_ChangesOnlyUnmarkedSessions(string status, string duringHoliday, string afterDelete)
+    public async Task Generate_MyanmarPublicHoliday_MarksSessionAsHolidayAutomatically()
     {
-        // Arrange
-        var id = await IdOnAsync(Next);
-        await _sessions.UpdateSessionStatusAsync(id, new UpdateSessionStatusRequest { Status = status });
+        // Arrange: Mondays between 2026-12-20 and 2027-01-10 are Dec 21, Dec 28, and Jan 4 (Independence Day)
+        var holidaySemester = await _semesters.CreateSemesterAsync(new CreateSemesterRequest
+        {
+            Name = "Winter 2026",
+            StartDate = new DateOnly(2026, 12, 20),
+            EndDate = new DateOnly(2027, 1, 10)
+        });
+        Assert.True(holidaySemester.IsSuccess, holidaySemester.Message);
 
         // Act
-        var holiday = await _holidays.CreateHolidayAsync(new CreateHolidayRequest { Name = "H", HolidayDate = Next });
-        var during = await ActiveAsync();
-        await _holidays.DeleteHolidayAsync(holiday.Data!.Id);
-        var after = await ActiveAsync();
+        var module = await _modules.CreateModuleAsync(new CreateModuleRequest
+        {
+            Name = "Algorithms",
+            ModuleCode = "CS-401",
+            SemesterId = holidaySemester.Data!.Id,
+            GenerateSessions = true,
+            Schedules = [new CreateRecurringScheduleRequest { DayOfWeek = (short)DayOfWeek.Monday, StartTime = new(9, 0), EndTime = new(10, 0) }]
+        });
+        Assert.True(module.IsSuccess, module.Message);
+
+        var sessions = await _context.TblSessions
+            .AsNoTracking()
+            .Where(session => session.SemesterId == holidaySemester.Data.Id && !session.IsDeleted)
+            .OrderBy(session => session.SessionDate)
+            .ToListAsync();
+
+        var analytics = new AnalyticsService(_context, TestUser.Accessor(1));
+        var summary = await analytics.GetDashboardSummaryAsync(holidaySemester.Data.Id);
 
         // Assert
-        Assert.Equal(duringHoliday, during.Single(s => s.Id == id).Status);
-        Assert.All(during.Where(s => s.Id != id), s => Assert.Equal("Not Marked", s.Status));
-        Assert.Equal(afterDelete, after.Single(s => s.Id == id).Status);
+        Assert.Equal(3, sessions.Count);
+        Assert.Equal("Not Marked", sessions.Single(session => session.SessionDate == new DateOnly(2026, 12, 21)).Status);
+        Assert.Equal("Not Marked", sessions.Single(session => session.SessionDate == new DateOnly(2026, 12, 28)).Status);
+        Assert.Equal("Holiday", sessions.Single(session => session.SessionDate == new DateOnly(2027, 1, 4)).Status);
+        Assert.True(summary.IsSuccess, summary.Message);
+        Assert.Equal(1, summary.Data!.HolidaySessions);
+        Assert.Equal(0, summary.Data.ValidSessions);
     }
 
     [Theory]
