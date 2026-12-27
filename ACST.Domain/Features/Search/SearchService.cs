@@ -249,7 +249,6 @@ public sealed class SearchService(
                     StartDatetime = s.StartDatetime,
                     EndDatetime = s.EndDatetime,
                     Status = s.Status,
-                    MagicLinkToken = Guid.Empty,
                     GoogleEventId = s.GoogleEventId
                 })
                 .ToListAsync(cancellationToken);

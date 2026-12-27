@@ -9,6 +9,7 @@ using ACST.Shared;
 using Microsoft.EntityFrameworkCore;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 
 namespace ACST.Domain.Features.Analytics;
@@ -17,11 +18,16 @@ public sealed class AnalyticsService : IAnalyticsService
 {
     private readonly AppDbContext _context;
     private readonly IHttpContextAccessor? _httpContextAccessor;
+    private readonly ILogger<AnalyticsService>? _logger;
 
-    public AnalyticsService(AppDbContext context, IHttpContextAccessor? httpContextAccessor = null)
+    public AnalyticsService(
+        AppDbContext context,
+        IHttpContextAccessor? httpContextAccessor = null,
+        ILogger<AnalyticsService>? logger = null)
     {
         _context = context;
         _httpContextAccessor = httpContextAccessor;
+        _logger = logger;
     }
 
     private int? CurrentUserId
@@ -100,7 +106,8 @@ public sealed class AnalyticsService : IAnalyticsService
         }
         catch (Exception ex)
         {
-            return Result<OverallAnalyticsDto>.Failure($"Failed to get overall analytics: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetOverallAnalyticsAsync => Failed to get overall analytics for SemesterId={SemesterId}", semesterId);
+            return Result<OverallAnalyticsDto>.SystemError("Failed to get overall analytics.");
         }
     }
     #endregion
@@ -168,7 +175,8 @@ public sealed class AnalyticsService : IAnalyticsService
         }
         catch (Exception ex)
         {
-            return Result<ModuleAnalyticsDto>.Failure($"Failed to get module analytics: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetModuleAnalyticsAsync => Failed to get module analytics for ModuleId={ModuleId}, SemesterId={SemesterId}", moduleId, semesterId);
+            return Result<ModuleAnalyticsDto>.SystemError("Failed to get module analytics.");
         }
     }
 
@@ -278,7 +286,8 @@ public sealed class AnalyticsService : IAnalyticsService
         }
         catch (Exception ex)
         {
-            return Result<DashboardSummaryDto>.Failure($"Failed to get dashboard summary: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetDashboardSummaryAsync => Failed to get dashboard summary for SemesterId={SemesterId}", semesterId);
+            return Result<DashboardSummaryDto>.SystemError("Failed to get dashboard summary.");
         }
     }
 
@@ -449,7 +458,8 @@ public sealed class AnalyticsService : IAnalyticsService
         }
         catch (Exception ex)
         {
-            return Result<DashboardDailyWeeklyDto>.Failure($"Failed to get daily/weekly dashboard summary: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetDashboardDailyWeeklyAsync => Failed to get daily/weekly dashboard summary for SemesterId={SemesterId}", semesterId);
+            return Result<DashboardDailyWeeklyDto>.SystemError("Failed to get daily/weekly dashboard summary.");
         }
     }
 
@@ -541,7 +551,8 @@ public sealed class AnalyticsService : IAnalyticsService
         }
         catch (Exception ex)
         {
-            return Result<List<ModuleAnalyticsDto>>.Failure($"Failed to get module dashboard breakdown: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetDashboardModulesAsync => Failed to get module dashboard breakdown for SemesterId={SemesterId}", semesterId);
+            return Result<List<ModuleAnalyticsDto>>.SystemError("Failed to get module dashboard breakdown.");
         }
     }
     #endregion

@@ -158,7 +158,8 @@ public sealed class ModuleService : IModuleService
         }
         catch (Exception ex)
         {
-            return Result<PagedResult<ModuleDto>>.SystemError($"Failed to retrieve modules: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetAllModulesAsync => Failed to retrieve modules");
+            return Result<PagedResult<ModuleDto>>.SystemError("Failed to retrieve modules.");
         }
     }
     #endregion
@@ -227,7 +228,8 @@ public sealed class ModuleService : IModuleService
         }
         catch (Exception ex)
         {
-            return Result<ModuleDto>.Failure($"Error retrieving module: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetModuleByIdAsync => Failed to retrieve module {ModuleId}", id);
+            return Result<ModuleDto>.SystemError("Failed to retrieve module.");
         }
     }
     #endregion
@@ -659,7 +661,8 @@ public sealed class ModuleService : IModuleService
         }
         catch (Exception ex)
         {
-            return Result.Failure($"Failed to delete module: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] DeleteModuleAsync => Failed to delete module {ModuleId}", id);
+            return Result.SystemError("Failed to delete module.");
         }
     }
     #endregion
