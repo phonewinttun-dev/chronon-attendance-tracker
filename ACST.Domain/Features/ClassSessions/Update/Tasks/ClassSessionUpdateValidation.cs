@@ -19,6 +19,13 @@ public sealed partial class ClassSessionService
             return Result<TblSession>.Validation("Request cannot be null.");
         }
 
+        var startUtc = NormalizeToUtc(request.StartDatetime);
+        var endUtc = NormalizeToUtc(request.EndDatetime);
+        if (startUtc >= endUtc)
+        {
+            return Result<TblSession>.Validation("Start time must be before end time.");
+        }
+
         var session = await _context.TblSessions
             .FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted, cancellationToken);
 
@@ -27,13 +34,13 @@ public sealed partial class ClassSessionService
             return Result<TblSession>.NotFound("Session not found.");
         }
 
-        // if (DateTime.UtcNow > session.StartDatetime.AddHours(24))
-        // {
-        //     return Result<TblSession>.Validation("Attendance status cannot be changed after 24 hours.");
-        // }
-
         var moduleExists = await _context.TblModules
-            .AnyAsync(m => m.Id == request.ModuleId && !m.IsDeleted && m.UserId == session.UserId, cancellationToken);
+            .AnyAsync(
+                m => m.Id == request.ModuleId
+                    && !m.IsDeleted
+                    && m.UserId == session.UserId
+                    && m.SemesterId == session.SemesterId,
+                cancellationToken);
 
         if (!moduleExists)
         {
