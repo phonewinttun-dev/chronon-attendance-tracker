@@ -171,4 +171,74 @@ public class PasswordResetHandlerTests
         Assert.False(result.IsSuccess);
         Assert.Equal("Passwords do not match.", result.Message);
     }
+
+    [Fact]
+    [Trait("Category", "negative")]
+    [Trait("Category", "security")]
+    public async Task ResetPassword_KnownAndUnknownEmailsWithWrongCode_ReturnIdenticalErrorMessage()
+    {
+        // Arrange
+        await SeedVerifiedUserAsync("known@example.com");
+        await _forgotHandler.Handle(new ForgotPasswordRequest { Email = "known@example.com" }, CancellationToken.None);
+        var code = ExtractCode(_sender.SentEmails[0].Body);
+        var wrongCode = code == "000000" ? "111111" : "000000";
+
+        // Act
+        var knownResult = await _resetHandler.Handle(new ResetPasswordRequest
+        {
+            Email = "known@example.com",
+            Code = wrongCode,
+            NewPassword = "NewStrongPassword123!",
+            ConfirmPassword = "NewStrongPassword123!"
+        }, CancellationToken.None);
+
+        var unknownResult = await _resetHandler.Handle(new ResetPasswordRequest
+        {
+            Email = "unknown@example.com",
+            Code = wrongCode,
+            NewPassword = "NewStrongPassword123!",
+            ConfirmPassword = "NewStrongPassword123!"
+        }, CancellationToken.None);
+
+        // Assert
+        Assert.True(knownResult.IsFailure);
+        Assert.True(unknownResult.IsFailure);
+        Assert.Equal(AuthMessages.CodeInvalid, knownResult.Message);
+        Assert.Equal(knownResult.Message, unknownResult.Message);
+    }
+
+    [Fact]
+    [Trait("Category", "negative")]
+    [Trait("Category", "security")]
+    public async Task ResetPassword_FifthWrongCode_LocksAccountForFifteenMinutes()
+    {
+        // Arrange
+        var user = await SeedVerifiedUserAsync("lockreset@example.com");
+        await _forgotHandler.Handle(new ForgotPasswordRequest { Email = "lockreset@example.com" }, CancellationToken.None);
+        var code = ExtractCode(_sender.SentEmails[0].Body);
+        var wrongCode = code == "000000" ? "111111" : "000000";
+        var request = new ResetPasswordRequest
+        {
+            Email = "lockreset@example.com",
+            Code = wrongCode,
+            NewPassword = "NewStrongPassword123!",
+            ConfirmPassword = "NewStrongPassword123!"
+        };
+
+        // Act
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            var res = await _resetHandler.Handle(request, CancellationToken.None);
+            Assert.Equal(AuthMessages.CodeInvalid, res.Message);
+        }
+
+        var fifth = await _resetHandler.Handle(request, CancellationToken.None);
+
+        // Assert
+        Assert.True(fifth.IsFailure);
+        Assert.Equal(ACST.Shared.ErrorType.Locked, fifth.ErrorType);
+        Assert.Equal(AuthMessages.AccountLocked, fifth.Message);
+        var saved = await _context.TblUsers.SingleAsync(existing => existing.UserId == user.UserId);
+        Assert.NotNull(saved.LockoutEnd);
+    }
 }
