@@ -51,16 +51,6 @@ CREATE TABLE IF NOT EXISTS public."TblUserToken" (
   CONSTRAINT tblusertoken_user_id_fkey FOREIGN KEY ("UserId") REFERENCES public."TblUser"("UserId")
 );
 
-CREATE TABLE IF NOT EXISTS public."TblHoliday" (
-  "id" bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
-  "holiday_date" date NOT NULL,
-  "name" text NOT NULL,
-  "is_deleted" boolean NOT NULL DEFAULT false,
-  "created_at" timestamp with time zone NOT NULL DEFAULT now(),
-  CONSTRAINT holidays_pkey PRIMARY KEY ("id"),
-  CONSTRAINT holidays_holiday_date_key UNIQUE ("holiday_date")
-);
-
 CREATE TABLE IF NOT EXISTS public."TblSemester" (
   "Id" bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
   "Name" text NOT NULL,
@@ -179,8 +169,6 @@ CREATE INDEX IF NOT EXISTS ix_tblotpcode_user_purpose_created
   ON public."TblOtpCode" ("UserId", "Purpose", "CreatedAt" DESC);
 
 -- Performance Indexes (005-fix-performance-bottlenecks)
-DROP INDEX IF EXISTS public.idx_tblholiday_date;
-
 CREATE INDEX IF NOT EXISTS ix_tbluser_email
   ON public."TblUser" ("Email");
 
@@ -195,11 +183,7 @@ INSERT INTO public."TblRole" ("RoleName")
 SELECT name FROM (VALUES ('Admin'), ('User')) AS required(name)
 WHERE NOT EXISTS (SELECT 1 FROM public."TblRole" r WHERE r."RoleName" = name AND r."DeleteFlag" IS NOT TRUE);
 
--- Migration: one active holiday per date, and one active session per schedule slot
-ALTER TABLE public."TblHoliday" DROP CONSTRAINT IF EXISTS holidays_holiday_date_key;
-CREATE UNIQUE INDEX IF NOT EXISTS ux_tblholiday_date_active
-  ON public."TblHoliday" ("holiday_date") WHERE NOT "is_deleted";
-
+-- Migration: one active session per schedule slot
 -- ScheduledDate is the date the schedule created the session for. It stays the same when the user moves the session.
 ALTER TABLE public."TblSession"
   ADD COLUMN IF NOT EXISTS "ScheduledDate" date,
@@ -242,8 +226,6 @@ SELECT permission_name FROM (VALUES
   ('Permissions.ClassSessions.Manage'),
   ('Permissions.ClassSessions.Delete'),
   ('Permissions.Analytics.View'),
-  ('Permissions.Holidays.View'),
-  ('Permissions.Holidays.Manage'),
   ('Permissions.RecurringSchedules.View'),
   ('Permissions.RecurringSchedules.Manage'),
   ('Permissions.GoogleCalendar.Manage'),
@@ -269,3 +251,13 @@ WHERE role_row."RoleName" = 'User'
       AND existing_rp."PermissionId" = perm_row."PermissionId"
       AND existing_rp."DeleteFlag" IS NOT TRUE
   );
+
+-- Migration: Remove deprecated TblHoliday table and Permissions.Holidays.* entries (replaced by ACST.Shared MyanmarCalendar)
+DELETE FROM public."TblRolePermission"
+WHERE "PermissionId" IN (
+  SELECT "PermissionId" FROM public."TblPermission"
+  WHERE "PermissionName" IN ('Permissions.Holidays.View', 'Permissions.Holidays.Manage')
+);
+DELETE FROM public."TblPermission"
+WHERE "PermissionName" IN ('Permissions.Holidays.View', 'Permissions.Holidays.Manage');
+DROP TABLE IF EXISTS public."TblHoliday";

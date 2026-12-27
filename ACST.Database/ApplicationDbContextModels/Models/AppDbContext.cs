@@ -12,8 +12,6 @@ public partial class AppDbContext : DbContext
     {
     }
 
-    public virtual DbSet<TblHoliday> TblHolidays { get; set; }
-
     public virtual DbSet<TblModule> TblModules { get; set; }
 
     public virtual DbSet<TblOtpcode> TblOtpcodes { get; set; }
@@ -37,23 +35,6 @@ public partial class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasPostgresExtension("extensions", "uuid-ossp");
-
-        modelBuilder.Entity<TblHoliday>(entity =>
-        {
-            entity.HasKey(e => e.Id).HasName("holidays_pkey");
-
-            entity.ToTable("TblHoliday");
-
-            entity.HasIndex(e => e.HolidayDate, "ux_tblholiday_date_active").IsUnique().HasFilter("(NOT is_deleted)");
-
-            entity.Property(e => e.Id).HasColumnName("id");
-            entity.Property(e => e.CreatedAt)
-                .HasDefaultValueSql("now()")
-                .HasColumnName("created_at");
-            entity.Property(e => e.HolidayDate).HasColumnName("holiday_date");
-            entity.Property(e => e.IsDeleted).HasColumnName("is_deleted");
-            entity.Property(e => e.Name).HasColumnName("name");
-        });
 
         modelBuilder.Entity<TblModule>(entity =>
         {

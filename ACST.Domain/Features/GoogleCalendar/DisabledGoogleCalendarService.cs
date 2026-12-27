@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Generic;
 using System.Threading.Tasks;
-using ACST.Domain.DTOs.Holiday;
 using ACST.Shared;
 using Microsoft.Extensions.Logging;
 
@@ -44,12 +42,6 @@ public sealed class DisabledGoogleCalendarService : IGoogleCalendarService
     {
         _logger.LogInformation("DisabledGoogleCalendarService: Google Calendar integration is disabled. Simulated event deletion for: {EventId}", googleEventId);
         return Task.FromResult(Result.Success("Mock event deleted successfully."));
-    }
-
-    public Task<Result<List<HolidayDto>>> FetchHolidaysAsync(string holidayCalendarId, DateTime startUtc, DateTime endUtc, CancellationToken cancellationToken = default)
-    {
-        _logger.LogInformation("DisabledGoogleCalendarService: Google Calendar integration is disabled. Fetching holidays is disallowed.");
-        return Task.FromResult(Result<List<HolidayDto>>.Failure("Google Calendar integration is disabled."));
     }
 
     #endregion

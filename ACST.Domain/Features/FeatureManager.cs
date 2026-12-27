@@ -6,7 +6,6 @@ using ACST.Domain.Features.Auth;
 using ACST.Domain.Features.Auth.Otp;
 using ACST.Domain.Features.ClassSessions;
 using ACST.Domain.Features.GoogleCalendar;
-using ACST.Domain.Features.Holidays;
 using ACST.Domain.Features.Modules;
 using ACST.Domain.Features.RecurringSchedules;
 using ACST.Domain.Features.RolePermission;
@@ -77,7 +76,6 @@ public static class FeatureManager
         {
             builder.Services.AddScoped<IGoogleCalendarService, DisabledGoogleCalendarService>();
         }
-        builder.Services.AddScoped<IHolidayService, HolidayService>();
         builder.Services.AddScoped<IClassSessionService, ClassSessionService>();
         builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();
         builder.Services.AddScoped<ISearchService, SearchService>();

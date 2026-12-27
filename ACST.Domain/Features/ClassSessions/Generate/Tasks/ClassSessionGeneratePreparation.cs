@@ -1,6 +1,7 @@
 using ACST.Database.ApplicationDbContextModels.Models;
 using ACST.Domain.DTOs.ClassSession;
 using ACST.Shared;
+using ACST.Shared.Calendars;
 using Microsoft.EntityFrameworkCore;
 
 namespace ACST.Domain.Features.ClassSessions;
@@ -29,10 +30,7 @@ public sealed partial class ClassSessionService
 
         var lectureCutoffDate = semester.LectureEndDate ?? semester.EndDate;
 
-        var holidaySet = await _context.TblHolidays
-            .Where(h => !h.IsDeleted && h.HolidayDate >= semester.StartDate && h.HolidayDate <= lectureCutoffDate)
-            .Select(h => h.HolidayDate)
-            .ToHashSetAsync(cancellationToken);
+        var holidaySet = MyanmarCalendar.GetPublicHolidaysInRange(semester.StartDate, lectureCutoffDate);
 
         var scheduleIds = schedules.Select(s => s.Id).ToList();
 
