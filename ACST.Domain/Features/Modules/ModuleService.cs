@@ -100,17 +100,17 @@ public sealed class ModuleService : IModuleService
             query = query.OrderBy(m => m.Name);
 
             var rawItems = await query.Select(m => new
-                    {
-                        m.Id,
-                        m.Name,
-                        m.ModuleCode,
-                        m.TeacherName,
-                        m.SemesterId,
-                        SemesterName = m.Semester != null ? m.Semester.Name : null,
-                        TotalValidSessions = m.TblSessions.Count(s => !s.IsDeleted && s.Status != "Holiday" && s.Status != "Cancelled"),
-                        PresentSessions = m.TblSessions.Count(s => !s.IsDeleted && s.Status == "Present"),
-                        AbsentSessions = m.TblSessions.Count(s => !s.IsDeleted && s.Status == "Absent"),
-                        Schedules = m.TblRecurringSchedules
+            {
+                m.Id,
+                m.Name,
+                m.ModuleCode,
+                m.TeacherName,
+                m.SemesterId,
+                SemesterName = m.Semester != null ? m.Semester.Name : null,
+                TotalValidSessions = m.TblSessions.Count(s => !s.IsDeleted && s.Status != "Holiday" && s.Status != "Cancelled"),
+                PresentSessions = m.TblSessions.Count(s => !s.IsDeleted && s.Status == "Present"),
+                AbsentSessions = m.TblSessions.Count(s => !s.IsDeleted && s.Status == "Absent"),
+                Schedules = m.TblRecurringSchedules
                             .Where(s => !s.IsDeleted)
                             .Select(s => new RecurringScheduleDto
                             {
@@ -125,36 +125,37 @@ public sealed class ModuleService : IModuleService
                                 EffectiveStartDate = s.EffectiveStartDate,
                                 EffectiveEndDate = s.EffectiveEndDate
                             }).ToList(),
-                        m.CreatedAt,
-                        m.UpdatedAt
-                    })
+                m.CreatedAt,
+                m.UpdatedAt
+            })
                     .Paginate(pageNumber, pageSize)
                     .ToListAsync(cancellationToken);
 
-                var items = rawItems.Select(m => {
-                    var completed = m.PresentSessions + m.AbsentSessions;
-                    return new ModuleDto
-                    {
-                        Id = m.Id,
-                        Name = m.Name,
-                        ModuleCode = m.ModuleCode,
-                        TeacherName = m.TeacherName,
-                        SemesterId = m.SemesterId,
-                        SemesterName = m.SemesterName,
-                        TotalValidSessions = m.TotalValidSessions,
-                        PresentSessions = m.PresentSessions,
-                        AbsentSessions = m.AbsentSessions,
-                        CompletedSessions = completed,
-                        AttendanceRate = completed > 0 ? Math.Round((double)m.PresentSessions / completed * 100, 2) : 0,
-                        Schedules = m.Schedules,
-                        CreatedAt = m.CreatedAt,
-                        UpdatedAt = m.UpdatedAt
-                    };
-                }).ToList();
+            var items = rawItems.Select(m =>
+            {
+                var completed = m.PresentSessions + m.AbsentSessions;
+                return new ModuleDto
+                {
+                    Id = m.Id,
+                    Name = m.Name,
+                    ModuleCode = m.ModuleCode,
+                    TeacherName = m.TeacherName,
+                    SemesterId = m.SemesterId,
+                    SemesterName = m.SemesterName,
+                    TotalValidSessions = m.TotalValidSessions,
+                    PresentSessions = m.PresentSessions,
+                    AbsentSessions = m.AbsentSessions,
+                    CompletedSessions = completed,
+                    AttendanceRate = completed > 0 ? Math.Round((double)m.PresentSessions / completed * 100, 2) : 0,
+                    Schedules = m.Schedules,
+                    CreatedAt = m.CreatedAt,
+                    UpdatedAt = m.UpdatedAt
+                };
+            }).ToList();
 
-                var pagination = new Pagination(pageNumber, pageSize, totalCount);
+            var pagination = new Pagination(pageNumber, pageSize, totalCount);
 
-                return Result<PagedResult<ModuleDto>>.Success(PagedResult<ModuleDto>.Success(items, pagination));
+            return Result<PagedResult<ModuleDto>>.Success(PagedResult<ModuleDto>.Success(items, pagination));
         }
         catch (Exception ex)
         {

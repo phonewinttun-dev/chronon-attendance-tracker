@@ -1,10 +1,8 @@
 using ACST.Database.ApplicationDbContextModels.Models;
 using ACST.Domain.DTOs.ClassSession;
-using ACST.Domain.DTOs.Holiday;
 using ACST.Domain.DTOs.RecurringSchedule;
 using ACST.Domain.Features.ClassSessions;
 using ACST.Domain.Features.GoogleCalendar;
-using ACST.Domain.Features.Holidays;
 using ACST.Domain.Features.RecurringSchedules;
 using ACST.Domain.Features.Semesters;
 using ACST.Shared;
@@ -61,46 +59,27 @@ public sealed class SessionLifecyclePostgresTests : PostgresTestBase
     }
 
     [PostgresFact]
-    public async Task Holiday_DeletedDate_CanBeAddedAgainAndUpdatesSessions()
+    public async Task Generate_MyanmarPublicHolidayInPostgres_TagsIndependenceDayAsHoliday()
     {
-        // Arrange
+        // Arrange: Mondays are 2026-12-28, 2027-01-04 (Independence Day), 2027-01-11
         await AddMondayScheduleAsync();
-        await GenerateAsync();
         await using var db = Db();
-        var service = new HolidayService(db, Calendar);
-        var request = new CreateHolidayRequest { Name = "H", HolidayDate = new DateOnly(2026, 1, 12) };
-        var first = await service.CreateHolidayAsync(request);
+        var semester = await db.TblSemesters.SingleAsync();
+        semester.StartDate = new DateOnly(2026, 12, 28);
+        semester.EndDate = new DateOnly(2027, 1, 11);
+        await db.SaveChangesAsync();
 
         // Act
-        var deleted = await service.DeleteHolidayAsync(first.Data!.Id);
-        await using var afterDelete = Db();
-        var holidaysAfterDelete = await afterDelete.TblSessions.CountAsync(s => s.Status == "Holiday");
-        var second = await service.CreateHolidayAsync(request);
+        var result = await GenerateAsync();
 
         // Assert
-        Assert.True(deleted.IsSuccess, deleted.Message);
-        Assert.Equal(0, holidaysAfterDelete);
-        Assert.True(second.IsSuccess, second.Message);
+        Assert.True(result.IsSuccess, result.Message);
         await using var check = Db();
-        Assert.Equal(request.HolidayDate, (await check.TblSessions.SingleAsync(s => s.Status == "Holiday")).SessionDate);
-    }
-
-    [PostgresFact]
-    public async Task Holiday_SameDateAtOnce_AddsOneAndReportsConflict()
-    {
-        // Arrange
-        var request = new CreateHolidayRequest { Name = "H", HolidayDate = new DateOnly(2026, 1, 12) };
-
-        // Act
-        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
-        {
-            await using var db = Db();
-            return await new HolidayService(db, Calendar).CreateHolidayAsync(request);
-        }));
-
-        // Assert
-        Assert.Single(results, result => result.IsSuccess);
-        Assert.All(results.Where(result => result.IsFailure), result => Assert.Equal(ErrorType.Conflict, result.ErrorType));
+        var sessions = await check.TblSessions.Where(session => !session.IsDeleted).OrderBy(session => session.SessionDate).ToListAsync();
+        Assert.Equal(3, sessions.Count);
+        Assert.Equal("Not Marked", sessions.Single(session => session.SessionDate == new DateOnly(2026, 12, 28)).Status);
+        Assert.Equal("Holiday", sessions.Single(session => session.SessionDate == new DateOnly(2027, 1, 4)).Status);
+        Assert.Equal("Not Marked", sessions.Single(session => session.SessionDate == new DateOnly(2027, 1, 11)).Status);
     }
 
     [PostgresFact]

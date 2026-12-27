@@ -241,6 +241,27 @@ class ChrononTestHelpers:
         finally:
             conn.close()
 
+    @keyword("Get Session Status On Date From Local Db")
+    def get_session_status_on_date_from_local_db(self, user_id: int, session_date: str) -> Optional[str]:
+        conn = psycopg2.connect(
+            host="127.0.0.1",
+            port=54322,
+            dbname="postgres",
+            user="postgres",
+            password=_load_local_pg_password(),
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    'SELECT "Status" FROM public."TblSession" '
+                    'WHERE "UserId" = %s AND "SessionDate" = %s::date AND NOT "IsDeleted" LIMIT 1;',
+                    (int(user_id), session_date),
+                )
+                row = cur.fetchone()
+                return row[0] if row else None
+        finally:
+            conn.close()
+
     @keyword("Get Magic Link Token From Local Db")
     def get_magic_link_token_from_local_db(self, session_id: int) -> str:
         conn = psycopg2.connect(

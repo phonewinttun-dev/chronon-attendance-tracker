@@ -12,37 +12,17 @@ public sealed partial class ClassSessionService
     {
         session.ModuleId = request.ModuleId;
         session.SessionDate = request.SessionDate;
-        session.StartDatetime = DateTime.SpecifyKind(request.StartDatetime, DateTimeKind.Utc);
-        session.EndDatetime = DateTime.SpecifyKind(request.EndDatetime, DateTimeKind.Utc);
+        session.StartDatetime = NormalizeToUtc(request.StartDatetime);
+        session.EndDatetime = NormalizeToUtc(request.EndDatetime);
         session.Status = request.Status;
 
         await _context.SaveChangesAsync(cancellationToken);
-
-        /*
-        if (request.Status == "Cancelled" && !string.IsNullOrEmpty(session.GoogleEventId))
-        {
-            if (_backgroundJobClient is not null)
-            {
-                _backgroundJobClient.Enqueue<IGoogleCalendarService>(service =>
-                    service.UpdateEventStatusAsync(session.GoogleEventId, "Cancelled"));
-            }
-            else
-            {
-                await _googleCalendarService.UpdateEventStatusAsync(session.GoogleEventId, "Cancelled");
-            }
-        }
-        else if (oldStatus == "Cancelled" && request.Status != "Cancelled" && !string.IsNullOrEmpty(session.GoogleEventId))
-        {
-            if (_backgroundJobClient is not null)
-            {
-                _backgroundJobClient.Enqueue<IGoogleCalendarService>(service =>
-                    service.UpdateEventStatusAsync(session.GoogleEventId, "Confirmed"));
-            }
-            else
-            {
-                await _googleCalendarService.UpdateEventStatusAsync(session.GoogleEventId, "Confirmed");
-            }
-        }
-        */
     }
+
+    private static DateTime NormalizeToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Utc => value,
+        DateTimeKind.Local => value.ToUniversalTime(),
+        _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+    };
 }

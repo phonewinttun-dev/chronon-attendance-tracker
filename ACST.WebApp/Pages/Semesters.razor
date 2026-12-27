@@ -527,7 +527,7 @@ else
         _originalSemester = null;
     }
 
-    private void OnClickSaveSemester()
+    private async Task OnClickSaveSemester()
     {
         var origLectureEnd = _originalSemester?.LectureEndDate ?? _originalSemester?.EndDate ?? DateOnly.MaxValue;
         var newLectureEnd = _editingSemester.LectureEndDate ?? _editingSemester.EndDate;
@@ -540,7 +540,7 @@ else
         }
         else
         {
-            _ = UpdateSemester();
+            await UpdateSemester();
         }
     }
 

@@ -1,6 +1,5 @@
 using ACST.Api.Middleware;
 using ACST.Domain.Features.GoogleCalendar;
-using ACST.Domain.Features.Holidays;
 using ACST.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,10 +11,7 @@ namespace ACST.Api.Controllers;
 [Route("api/googlecalendar")]
 [ApiController]
 public sealed class GoogleCalendarController(
-    IGoogleCalendarService calendarService,
-    IHolidayService holidayService,
-    IConfiguration configuration,
-    ILogger<GoogleCalendarController> logger) : ControllerBase
+    IGoogleCalendarService calendarService) : ControllerBase
 {
     [HttpGet("status")]
     [HasPermission(Permissions.GoogleCalendar.Manage)]
@@ -82,21 +78,6 @@ public sealed class GoogleCalendarController(
         if (!exchangeResult.IsSuccess)
         {
             return MapError(exchangeResult);
-        }
-
-        try
-        {
-            var holidayCalendarId = configuration["GoogleCalendar:HolidayCalendarId"] ?? "en.mm#holiday@group.v.calendar.google.com";
-            var currentYear = DateTime.UtcNow.Year;
-            var startDate = new DateOnly(currentYear, 1, 1);
-            var endDate = new DateOnly(currentYear, 12, 31);
-
-            logger.LogInformation("Auto-importing holidays for {Year} from calendar {CalendarId} after successful OAuth connection.", currentYear, holidayCalendarId);
-            await holidayService.ImportGoogleCalendarHolidaysAsync(holidayCalendarId, startDate, endDate, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Failed to automatically import holidays on Google Calendar connection callback.");
         }
 
         if (state is { Length: > 0 } localState && Url.IsLocalUrl(localState))

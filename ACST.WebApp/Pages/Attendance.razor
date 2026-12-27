@@ -116,6 +116,10 @@ else
                         @onclick='() => RequestBulkStatusChange("Cancelled")'>
                     Cancelled
                 </button>
+                <button class="neo-btn bg-neo-lavender text-black font-extrabold px-3 py-1.5 rounded-lg text-xs"
+                        @onclick='() => RequestBulkStatusChange("Holiday")'>
+                    Holiday
+                </button>
                 <button class="neo-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-card text-foreground border-2 border-border"
                         @onclick='() => RequestBulkStatusChange("Not Marked")'>
                     Not Marked
@@ -214,6 +218,10 @@ else
         <button class="w-full px-3 py-2 text-xs font-black flex items-center gap-2 hover:bg-accent hover:text-black text-accent transition-colors cursor-pointer"
                 @onclick='() => ChangeStatusDirectly("Cancelled")'>
             <span class="w-2.5 h-2.5 rounded-full bg-accent border border-black shadow-neo-sm"></span> Cancelled
+        </button>
+        <button class="w-full px-3 py-2 text-xs font-black flex items-center gap-2 hover:bg-neo-lavender hover:text-black text-neo-lavender transition-colors cursor-pointer"
+                @onclick='() => ChangeStatusDirectly("Holiday")'>
+            <span class="w-2.5 h-2.5 rounded-full bg-neo-lavender border border-black shadow-neo-sm"></span> Holiday
         </button>
         <button class="w-full px-3 py-2 text-xs font-bold flex items-center gap-2 hover:bg-muted text-muted-foreground transition-colors cursor-pointer"
                 @onclick='() => ChangeStatusDirectly("Not Marked")'>

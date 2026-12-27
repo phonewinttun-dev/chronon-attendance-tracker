@@ -79,12 +79,14 @@ Setup Academic E2E Suite
     Wait Until Page Contains    CS-301    10s
     Assert No Blazor Error Banner
 
-    # Verify sessions were generated in DB
+    # Verify sessions were generated in DB and Independence Day (2027-01-04 Monday) was auto-tagged Holiday
     ${counts}=    Count Active Rows For User In Local Db    ${USER_DB_ID}
     Should Be Equal As Integers    ${counts['semesters']}    1
     Should Be Equal As Integers    ${counts['modules']}      1
     Should Be Equal As Integers    ${counts['schedules']}    1
     Should Be True    ${counts['sessions']} > 0    msg=Expected generated sessions > 0, got ${counts['sessions']}
+    ${indep_status}=    Get Session Status On Date From Local Db    ${USER_DB_ID}    2027-01-04
+    Should Be Equal As Strings    ${indep_status}    Holiday    msg=Expected 2027-01-04 (Independence Day) to be auto-tagged Holiday, got ${indep_status}
 
 03 Search Module Via UI Search Bar
     [Tags]    search    modules    e2e    browser
@@ -110,50 +112,76 @@ Setup Academic E2E Suite
     Press Keys              ${att_dates[1]}    TAB
     Wait Until Page Contains    Software Engineering    15s
 
-    # Single mark first row -> Present
+    # Single mark first row -> Present (direct via dropdown, no confirm modal)
     ${action_btns}=    Get WebElements    xpath://button[@aria-label='Session actions']
     Should Not Be Empty    ${action_btns}
     Click Element    ${action_btns[0]}
     Wait Until Element Is Visible    xpath://button[contains(normalize-space(.),'Present')]    10s
     Click Element    xpath://button[contains(normalize-space(.),'Present')]
-    Wait Until Page Contains    Confirm Status Change    10s
-    Click Element    xpath://button[normalize-space(.)='Yes, Change']
     Wait Until Page Contains    Present    15s
     Sleep    0.5s
 
-    # Single mark second row -> Absent
+    # Single mark second row -> Absent (direct via dropdown)
     ${action_btns2}=    Get WebElements    xpath://button[@aria-label='Session actions']
     ${btn_count}=    Get Length    ${action_btns2}
     IF    ${btn_count} >= 2
         Click Element    ${action_btns2[1]}
         Wait Until Element Is Visible    xpath://button[contains(normalize-space(.),'Absent')]    10s
         Click Element    xpath://button[contains(normalize-space(.),'Absent')]
-        Wait Until Page Contains    Confirm Status Change    10s
-        Click Element    xpath://button[normalize-space(.)='Yes, Change']
         Wait Until Page Contains    Absent    15s
         Sleep    0.5s
     END
 
-    # Bulk mark 3rd & 4th row -> Cancelled
+    # Single mark third row -> Holiday (direct via dropdown)
+    ${action_btns3}=    Get WebElements    xpath://button[@aria-label='Session actions']
+    ${btn_count3}=    Get Length    ${action_btns3}
+    IF    ${btn_count3} >= 3
+        Click Element    ${action_btns3[2]}
+        Wait Until Element Is Visible    xpath://button[contains(normalize-space(.),'Holiday')]    10s
+        Click Element    xpath://button[contains(normalize-space(.),'Holiday')]
+        Wait Until Page Contains    Holiday    15s
+        Sleep    0.5s
+    END
+
+    # Bulk mark 4th & 5th row -> Holiday (validates bulk Holiday action)
     ${checkboxes}=    Get WebElements    xpath://tbody//input[@type='checkbox']
     ${cb_count}=    Get Length    ${checkboxes}
-    IF    ${cb_count} >= 4
-        Click Element    ${checkboxes[2]}
+    IF    ${cb_count} >= 5
         Click Element    ${checkboxes[3]}
+        Click Element    ${checkboxes[4]}
         Wait Until Page Contains    2 session(s) selected    10s
-        Click Element    xpath://button[normalize-space(.)='Cancelled']
+        Click Element    xpath://button[normalize-space(.)='Holiday']
         Wait Until Page Contains    Bulk Status Update    10s
         Click Element    xpath://button[normalize-space(.)='Yes, Update All']
-        Wait Until Page Contains    Cancelled    15s
+        Wait Until Page Contains    Holiday    15s
         Sleep    0.5s
     END
     Assert No Blazor Error Banner
 
-05 Calendar And Dashboard Analytics Render Correctly
-    [Tags]    smoke    calendar    dashboard    analytics    e2e    browser
+05 Calendar Burmese Lunar Dates And Dashboard Analytics Render Correctly
+    [Tags]    smoke    calendar    dashboard    analytics    burmese-calendar    e2e    browser
     Click Element    xpath://a[@href='calendar']
     Wait Until Location Contains    /calendar    10s
     Wait Until Page Contains    Schedule Calendar    15s
+    Wait Until Element Is Visible    css:[data-testid='calendar-lang-toggle']    10s
+
+    # Verify Burmese lunar labels render on all 42 cells (December 2026 is current month)
+    ${lunar_labels}=    Get WebElements    css:[data-testid='lunar-date-label']
+    Length Should Be    ${lunar_labels}    42
+    Page Should Contain    ခရစ္စမတ်နေ့
+
+    # Toggle to English mode and verify English holiday & lunar labels
+    Click Element    css:[data-testid='calendar-lang-en']
+    Wait Until Page Contains    Christmas Day    10s
+    Page Should Contain    National Day
+
+    # Toggle back to Burmese script
+    Click Element    css:[data-testid='calendar-lang-mm']
+    Wait Until Page Contains    ခရစ္စမတ်နေ့    10s
+
+    # Confirm zero legacy api/holidays network calls occurred
+    ${holiday_api_hits}=    Execute Javascript    return performance.getEntriesByType('resource').map(function(e){ return e.name; }).filter(function(n){ return n.toLowerCase().indexOf('api/holidays') !== -1; });
+    Should Be Empty    ${holiday_api_hits}    msg=Unexpected legacy api/holidays calls detected: ${holiday_api_hits}
     Assert No Blazor Error Banner
 
     Click Element    xpath://a[@href='dashboard']

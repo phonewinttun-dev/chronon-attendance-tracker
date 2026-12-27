@@ -36,12 +36,6 @@ namespace ACST.Shared
             public const string View = "Permissions.Analytics.View";
         }
 
-        public static class Holidays
-        {
-            public const string View = "Permissions.Holidays.View";
-            public const string Manage = "Permissions.Holidays.Manage";
-        }
-
         public static class RecurringSchedules
         {
             public const string View = "Permissions.RecurringSchedules.View";

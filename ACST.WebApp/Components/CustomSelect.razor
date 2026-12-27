@@ -315,7 +315,7 @@
         }
     }
 
-    private void HandleTriggerKeyDown(KeyboardEventArgs e)
+    private async Task HandleTriggerKeyDown(KeyboardEventArgs e)
     {
         if (Disabled) return;
 
@@ -387,7 +387,7 @@
                 }
                 else if (_highlightedIndex >= 0 && _highlightedIndex < options.Count)
                 {
-                    _ = SelectOption(options[_highlightedIndex]);
+                    await SelectOption(options[_highlightedIndex]);
                 }
                 break;
 
@@ -422,7 +422,7 @@
                             _highlightedIndex = matchIndex;
                             if (!_isOpen)
                             {
-                                _ = SelectOption(options[matchIndex]);
+                                await SelectOption(options[matchIndex]);
                             }
                             else
                             {
@@ -435,7 +435,7 @@
         }
     }
 
-    private void HandleSearchKeyDown(KeyboardEventArgs e)
+    private async Task HandleSearchKeyDown(KeyboardEventArgs e)
     {
         var options = GetFilteredOptions();
 
@@ -460,7 +460,7 @@
             case "Enter":
                 if (_highlightedIndex >= 0 && _highlightedIndex < options.Count)
                 {
-                    _ = SelectOption(options[_highlightedIndex]);
+                    await SelectOption(options[_highlightedIndex]);
                 }
                 break;
 

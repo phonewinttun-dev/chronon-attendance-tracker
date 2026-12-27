@@ -18,6 +18,13 @@ Setup Edge Case Suite
 *** Test Cases ***
 01 Unauthenticated Guest Redirected From Protected Routes To Login
     [Tags]    security    routing    e2e    browser
+    # Confirm /register does not make unused unauthenticated GET /api/RolePermission/roles calls
+    Go To    ${WEB_URL}/register
+    Wait For Blazor Ready
+    Wait Until Element Is Visible    id:register-email    15s
+    ${roles_hits}=    Execute Javascript    return performance.getEntriesByType('resource').map(function(e){ return e.name; }).filter(function(n){ return n.toLowerCase().indexOf('rolepermission/roles') !== -1; });
+    Should Be Empty    ${roles_hits}    msg=Unexpected unauthenticated RolePermission/roles requests on /register: ${roles_hits}
+
     FOR    ${route}    IN    /dashboard    /semesters    /modules    /sessions    /attendance    /calendar
         Go To    ${WEB_URL}${route}
         Wait For Blazor Ready
@@ -37,6 +44,7 @@ Setup Edge Case Suite
 
     Page Should Not Contain Element    xpath://a[@href='users']
     Page Should Not Contain Element    xpath://a[@href='roles']
+    Page Should Not Contain Element    xpath://a[@href='holidays']
 
     Go To    ${WEB_URL}/users
     Wait For Blazor Ready
@@ -58,6 +66,11 @@ Setup Edge Case Suite
         Location Should Contain    ${route}
         Assert No Blazor Error Banner
     END
+
+    Go To    ${WEB_URL}/holidays
+    Wait For Blazor Ready
+    Page Should Not Contain    Add Holiday
+    Assert No Blazor Error Banner
 
     Go To    ${WEB_URL}/this-route-does-not-exist-xyz
     Wait For Blazor Ready

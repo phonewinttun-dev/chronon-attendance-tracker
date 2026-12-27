@@ -24,9 +24,9 @@ public class ClassSessionServiceTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
-            
+
         _context = new AppDbContext(options);
-        
+
         // Use real mock or dummy
         _googleCalendarMock = new DisabledGoogleCalendarService(new NullLogger<DisabledGoogleCalendarService>());
         var httpContext = new DefaultHttpContext();
@@ -70,7 +70,7 @@ public class ClassSessionServiceTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Equal("Attendance successfully marked.", result.Data);
-        
+
         var dbSession = await _context.TblSessions.FindAsync(session.Id);
         Assert.NotNull(dbSession);
         Assert.Equal("Present", dbSession.Status);
@@ -105,111 +105,10 @@ public class ClassSessionServiceTests
         // Assert
         Assert.False(result.IsSuccess);
         Assert.Equal("Outside of attendance window.", result.Message);
-        
+
         var dbSession = await _context.TblSessions.FindAsync(session.Id);
         Assert.NotNull(dbSession);
         Assert.Equal("Not Marked", dbSession.Status); // Status should remain unchanged
-    }
-
-    [Fact(Skip = "24-hour attendance edit window limit is currently disabled in business logic")]
-    [Trait("Category", "negative")]
-    [Trait("Category", "boundary")]
-    public async Task UpdateSessionStatusAsync_ShouldFail_WhenAfter24Hours()
-    {
-        // Arrange
-        var now = DateTime.UtcNow;
-        var session = new TblSession
-        {
-            StartDatetime = now.AddHours(-25), // Started 25 hours ago
-            EndDatetime = now.AddHours(-23),
-            Status = "Not Marked",
-            ModuleId = 1,
-            SemesterId = 1,
-            SessionDate = DateOnly.FromDateTime(now.AddDays(-1)),
-            RecurringScheduleId = 1
-        };
-        _context.TblSessions.Add(session);
-        await _context.SaveChangesAsync();
-
-        // Act
-        var result = await _service.UpdateSessionStatusAsync(session.Id, new UpdateSessionStatusRequest { Status = "Present" });
-
-        // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Equal("Attendance status cannot be changed after 24 hours.", result.Message);
-        
-        var dbSession = await _context.TblSessions.FindAsync(session.Id);
-        Assert.NotNull(dbSession);
-        Assert.Equal("Not Marked", dbSession.Status);
-    }
-
-    [Fact(Skip = "24-hour attendance edit window limit is currently disabled in business logic")]
-    [Trait("Category", "negative")]
-    [Trait("Category", "boundary")]
-    public async Task UpdateSessionAsync_ShouldFail_WhenAfter24Hours()
-    {
-        // Arrange
-        var now = DateTime.UtcNow;
-        var session = new TblSession
-        {
-            StartDatetime = now.AddHours(-25),
-            EndDatetime = now.AddHours(-23),
-            Status = "Not Marked",
-            ModuleId = 1,
-            SemesterId = 1,
-            SessionDate = DateOnly.FromDateTime(now.AddDays(-1)),
-            RecurringScheduleId = 1
-        };
-        _context.TblSessions.Add(session);
-        await _context.SaveChangesAsync();
-
-        var request = new UpdateClassSessionRequest
-        {
-            ModuleId = 1,
-            SessionDate = DateOnly.FromDateTime(now),
-            StartDatetime = now,
-            EndDatetime = now.AddHours(1),
-            Status = "Present"
-        };
-
-        // Act
-        var result = await _service.UpdateSessionAsync(session.Id, request);
-
-        // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Equal("Attendance status cannot be changed after 24 hours.", result.Message);
-    }
-
-    [Fact(Skip = "24-hour attendance edit window limit is currently disabled in business logic")]
-    [Trait("Category", "negative")]
-    [Trait("Category", "boundary")]
-    public async Task DeleteSessionAsync_ShouldFail_WhenAfter24Hours()
-    {
-        // Arrange
-        var now = DateTime.UtcNow;
-        var session = new TblSession
-        {
-            StartDatetime = now.AddHours(-25),
-            EndDatetime = now.AddHours(-23),
-            Status = "Not Marked",
-            ModuleId = 1,
-            SemesterId = 1,
-            SessionDate = DateOnly.FromDateTime(now.AddDays(-1)),
-            RecurringScheduleId = 1
-        };
-        _context.TblSessions.Add(session);
-        await _context.SaveChangesAsync();
-
-        // Act
-        var result = await _service.DeleteSessionAsync(session.Id);
-
-        // Assert
-        Assert.False(result.IsSuccess);
-        Assert.Equal("Attendance status cannot be changed after 24 hours.", result.Message);
-        
-        var dbSession = await _context.TblSessions.FindAsync(session.Id);
-        Assert.NotNull(dbSession);
-        Assert.False(dbSession.IsDeleted);
     }
 
     [Fact]
@@ -218,7 +117,7 @@ public class ClassSessionServiceTests
     {
         // Arrange
         var now = DateTime.UtcNow;
-        var module = new TblModule { Name = "Science 101", ModuleCode = "SCI-101" };
+        var module = new TblModule { Name = "Science 101", ModuleCode = "SCI-101", SemesterId = 1 };
         _context.TblModules.Add(module);
         await _context.SaveChangesAsync();
 
@@ -249,11 +148,146 @@ public class ClassSessionServiceTests
 
         // Assert
         Assert.True(result.IsSuccess);
-        
+
         var dbSession = await _context.TblSessions.FindAsync(session.Id);
         Assert.NotNull(dbSession);
         Assert.Equal("Present", dbSession.Status);
         Assert.Equal(now.AddHours(-1), dbSession.StartDatetime);
+    }
+
+    [Theory]
+    [Trait("Category", "negative")]
+    [Trait("Category", "boundary")]
+    [InlineData(0)]
+    [InlineData(-30)]
+    public async Task UpdateSessionAsync_EndBeforeOrEqualStart_ReturnsValidationError(int endOffsetMinutes)
+    {
+        // Arrange
+        var now = DateTime.UtcNow;
+        var module = new TblModule { Name = "Algorithms", ModuleCode = "CS-301", SemesterId = 1 };
+        _context.TblModules.Add(module);
+        await _context.SaveChangesAsync();
+
+        var session = new TblSession
+        {
+            StartDatetime = now,
+            EndDatetime = now.AddHours(1),
+            Status = "Not Marked",
+            ModuleId = module.Id,
+            SemesterId = 1,
+            SessionDate = DateOnly.FromDateTime(now),
+            RecurringScheduleId = 1
+        };
+        _context.TblSessions.Add(session);
+        await _context.SaveChangesAsync();
+
+        var request = new UpdateClassSessionRequest
+        {
+            ModuleId = module.Id,
+            SessionDate = DateOnly.FromDateTime(now),
+            StartDatetime = now,
+            EndDatetime = now.AddMinutes(endOffsetMinutes),
+            Status = "Present"
+        };
+
+        // Act
+        var result = await _service.UpdateSessionAsync(session.Id, request);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorType.Validation, result.ErrorType);
+        Assert.Equal("Start time must be before end time.", result.Message);
+    }
+
+    [Fact]
+    [Trait("Category", "negative")]
+    public async Task UpdateSessionAsync_ModuleFromDifferentSemester_ReturnsNotFound()
+    {
+        // Arrange
+        var now = DateTime.UtcNow;
+        var moduleSem1 = new TblModule { Name = "Math 101", ModuleCode = "MTH-101", SemesterId = 1 };
+        var moduleSem2 = new TblModule { Name = "Physics 201", ModuleCode = "PHY-201", SemesterId = 2 };
+        _context.TblModules.AddRange(moduleSem1, moduleSem2);
+        await _context.SaveChangesAsync();
+
+        var session = new TblSession
+        {
+            StartDatetime = now,
+            EndDatetime = now.AddHours(1),
+            Status = "Not Marked",
+            ModuleId = moduleSem1.Id,
+            SemesterId = 1,
+            SessionDate = DateOnly.FromDateTime(now),
+            RecurringScheduleId = 1
+        };
+        _context.TblSessions.Add(session);
+        await _context.SaveChangesAsync();
+
+        var request = new UpdateClassSessionRequest
+        {
+            ModuleId = moduleSem2.Id,
+            SessionDate = DateOnly.FromDateTime(now),
+            StartDatetime = now,
+            EndDatetime = now.AddHours(2),
+            Status = "Not Marked"
+        };
+
+        // Act
+        var result = await _service.UpdateSessionAsync(session.Id, request);
+
+        // Assert
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorType.NotFound, result.ErrorType);
+        Assert.Equal("Module not found.", result.Message);
+    }
+
+    [Fact]
+    [Trait("Category", "positive")]
+    public async Task UpdateSessionAsync_LocalOffsetDatetime_NormalizesToUtc()
+    {
+        // Arrange
+        var module = new TblModule { Name = "Systems", ModuleCode = "CS-402", SemesterId = 1 };
+        _context.TblModules.Add(module);
+        await _context.SaveChangesAsync();
+
+        var localStart = new DateTimeOffset(2026, 12, 27, 9, 0, 0, TimeSpan.FromHours(6.5)).LocalDateTime;
+        var localEnd = new DateTimeOffset(2026, 12, 27, 11, 0, 0, TimeSpan.FromHours(6.5)).LocalDateTime;
+        var expectedStartUtc = localStart.ToUniversalTime();
+        var expectedEndUtc = localEnd.ToUniversalTime();
+
+        var session = new TblSession
+        {
+            StartDatetime = expectedStartUtc.AddDays(-1),
+            EndDatetime = expectedEndUtc.AddDays(-1),
+            Status = "Not Marked",
+            ModuleId = module.Id,
+            SemesterId = 1,
+            SessionDate = new DateOnly(2026, 12, 26),
+            RecurringScheduleId = 1
+        };
+        _context.TblSessions.Add(session);
+        await _context.SaveChangesAsync();
+
+        var request = new UpdateClassSessionRequest
+        {
+            ModuleId = module.Id,
+            SessionDate = new DateOnly(2026, 12, 27),
+            StartDatetime = localStart,
+            EndDatetime = localEnd,
+            Status = "Present"
+        };
+
+        // Act
+        var result = await _service.UpdateSessionAsync(session.Id, request);
+
+        // Assert
+        Assert.True(result.IsSuccess, result.Message);
+        var dbSession = await _context.TblSessions.FindAsync(session.Id);
+        Assert.NotNull(dbSession);
+        Assert.Equal(DateTimeKind.Utc, dbSession.StartDatetime.Kind);
+        Assert.Equal(DateTimeKind.Utc, dbSession.EndDatetime.Kind);
+        Assert.Equal(expectedStartUtc, dbSession.StartDatetime);
+        Assert.Equal(expectedEndUtc, dbSession.EndDatetime);
     }
 
     [Fact]
@@ -280,7 +314,7 @@ public class ClassSessionServiceTests
 
         // Assert
         Assert.True(result.IsSuccess);
-        
+
         var dbSession = await _context.TblSessions.FindAsync(session.Id);
         Assert.NotNull(dbSession);
         Assert.True(dbSession.IsDeleted);
@@ -356,7 +390,7 @@ public class ClassSessionServiceTests
         Assert.True(result.IsSuccess);
         var sessions = result.Data!.Data;
         Assert.NotNull(sessions);
-        
+
         // Should only return session1 (active module & active semester)
         Assert.Single(sessions);
         Assert.Equal(session1.Id, sessions.First().Id);
