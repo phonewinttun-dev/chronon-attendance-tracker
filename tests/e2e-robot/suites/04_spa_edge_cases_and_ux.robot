@@ -18,6 +18,13 @@ Setup Edge Case Suite
 *** Test Cases ***
 01 Unauthenticated Guest Redirected From Protected Routes To Login
     [Tags]    security    routing    e2e    browser
+    # Confirm /register does not make unused unauthenticated GET /api/RolePermission/roles calls
+    Go To    ${WEB_URL}/register
+    Wait For Blazor Ready
+    Wait Until Element Is Visible    id:register-email    15s
+    ${roles_hits}=    Execute Javascript    return performance.getEntriesByType('resource').map(function(e){ return e.name; }).filter(function(n){ return n.toLowerCase().indexOf('rolepermission/roles') !== -1; });
+    Should Be Empty    ${roles_hits}    msg=Unexpected unauthenticated RolePermission/roles requests on /register: ${roles_hits}
+
     FOR    ${route}    IN    /dashboard    /semesters    /modules    /sessions    /attendance    /calendar
         Go To    ${WEB_URL}${route}
         Wait For Blazor Ready
