@@ -100,17 +100,21 @@ public class OtpServiceTests
         {
             var res = await _service.VerifyAsync(user, OtpPurpose.VerifyEmail, wrongCode);
             Assert.False(res.IsSuccess);
-            Assert.Equal($"Incorrect code. {5 - i} attempt(s) left.", res.Message);
+            Assert.Equal(AuthMessages.CodeInvalid, res.Message);
         }
 
         var fifth = await _service.VerifyAsync(user, OtpPurpose.VerifyEmail, wrongCode);
         Assert.False(fifth.IsSuccess);
-        Assert.Equal(AuthMessages.CodeInvalid, fifth.Message);
+        Assert.Equal(ACST.Shared.ErrorType.Locked, fifth.ErrorType);
+        Assert.Equal(AuthMessages.AccountLocked, fifth.Message);
+        Assert.NotNull(user.LockoutEnd);
+        Assert.InRange(user.LockoutEnd!.Value, DateTime.UtcNow.AddMinutes(14), DateTime.UtcNow.AddMinutes(16));
 
-        // Even the correct code is now rejected
+        // Even the correct code is now rejected while locked
         var afterExhausted = await _service.VerifyAsync(user, OtpPurpose.VerifyEmail, plainCode);
         Assert.False(afterExhausted.IsSuccess);
-        Assert.Equal(AuthMessages.CodeInvalid, afterExhausted.Message);
+        Assert.Equal(ACST.Shared.ErrorType.Locked, afterExhausted.ErrorType);
+        Assert.Equal(AuthMessages.AccountLocked, afterExhausted.Message);
     }
 
     [Fact]

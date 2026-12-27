@@ -110,6 +110,7 @@ public sealed class AuthController(IAuthService authService, IMediator mediator)
         ErrorType.Forbidden => StatusCode(StatusCodes.Status403Forbidden, result),
         ErrorType.NotFound => NotFound(result),
         ErrorType.Conflict => Conflict(result),
+        ErrorType.Locked => StatusCode(StatusCodes.Status423Locked, result),
         ErrorType.SystemError => StatusCode(StatusCodes.Status500InternalServerError, result),
         _ => BadRequest(result)
     };

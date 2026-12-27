@@ -17,6 +17,8 @@ public sealed class ResetPasswordHandler : IRequestHandler<ResetPasswordRequest,
         _otpService = otpService;
     }
 
+    #region Reset Password
+
     public async ValueTask<Result> Handle(ResetPasswordRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 6)
@@ -31,42 +33,67 @@ public sealed class ResetPasswordHandler : IRequestHandler<ResetPasswordRequest,
 
         var normalizedEmail = OtpService.NormalizeEmail(request.Email);
 
+        if (!_context.Database.IsRelational())
+        {
+            return await ExecuteResetAsync(normalizedEmail, request, cancellationToken);
+        }
+
+        return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
+        {
+            _context.ChangeTracker.Clear();
+            await using var transaction = await _context.Database.BeginTransactionAsync(token);
+            var result = await ExecuteResetAsync(normalizedEmail, request, token);
+            await transaction.CommitAsync(token);
+            return result;
+        }, cancellationToken);
+    }
+
+    private async Task<Result> ExecuteResetAsync(
+        string normalizedEmail,
+        ResetPasswordRequest request,
+        CancellationToken cancellationToken)
+    {
         var user = await OtpService.FindActiveUserByEmailAsync(_context, normalizedEmail, cancellationToken: cancellationToken);
 
         if (user is null || !user.IsEmailVerified)
         {
+            OtpService.BurnConstantTime();
             return Result.Failure(AuthMessages.CodeInvalid);
         }
 
         var verifyResult = await _otpService.VerifyAsync(user, OtpPurpose.ResetPassword, request.Code, cancellationToken);
         if (verifyResult.IsFailure)
         {
-            return verifyResult;
+            return verifyResult.ErrorType == ErrorType.Locked
+                ? Result.Locked(AuthMessages.AccountLocked)
+                : Result.Failure(AuthMessages.CodeInvalid);
         }
 
         var now = DateTime.UtcNow;
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        user.FailedAuthAttempts = 0;
+        user.LockoutEnd = null;
         user.UpdatedAt = now;
 
         if (_context.Database.IsRelational())
         {
             await _context.SaveChangesAsync(cancellationToken);
             await _context.TblUsertokens
-                .Where(t => t.UserId == user.UserId && t.IsRevoked != true)
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(t => t.IsRevoked, true)
-                    .SetProperty(t => t.UpdatedAt, now), cancellationToken);
+                .Where(tokenRow => tokenRow.UserId == user.UserId && tokenRow.IsRevoked != true)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(tokenRow => tokenRow.IsRevoked, true)
+                    .SetProperty(tokenRow => tokenRow.UpdatedAt, now), cancellationToken);
         }
         else
         {
             var activeTokens = await _context.TblUsertokens
-                .Where(t => t.UserId == user.UserId && t.IsRevoked != true)
+                .Where(tokenRow => tokenRow.UserId == user.UserId && tokenRow.IsRevoked != true)
                 .ToListAsync(cancellationToken);
 
-            foreach (var token in activeTokens)
+            foreach (var tokenRow in activeTokens)
             {
-                token.IsRevoked = true;
-                token.UpdatedAt = now;
+                tokenRow.IsRevoked = true;
+                tokenRow.UpdatedAt = now;
             }
 
             await _context.SaveChangesAsync(cancellationToken);
@@ -74,4 +101,6 @@ public sealed class ResetPasswordHandler : IRequestHandler<ResetPasswordRequest,
 
         return Result.Success("Your password has been reset. Please sign in.");
     }
-}
+
+    #endregion
+}

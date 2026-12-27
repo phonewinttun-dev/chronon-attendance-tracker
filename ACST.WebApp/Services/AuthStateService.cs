@@ -255,24 +255,17 @@ namespace ACST.WebApp.Services
         {
             try
             {
-                var val = await _js.InvokeAsync<string?>("localStorage.getItem", key);
-                if (!string.IsNullOrEmpty(val)) return val;
+                return await _js.InvokeAsync<string?>("localStorage.getItem", key);
             }
-            catch { }
-
-            try
+            catch
             {
-                return await _js.InvokeAsync<string?>("sessionStorage.getItem", key);
+                return null;
             }
-            catch { }
-
-            return null;
         }
 
         private async Task SetStorageItemAsync(string key, string value)
         {
             try { await _js.InvokeVoidAsync("localStorage.setItem", key, value); } catch { }
-            try { await _js.InvokeVoidAsync("sessionStorage.setItem", key, value); } catch { }
         }
 
         private async Task RemoveStorageItemAsync(string key)

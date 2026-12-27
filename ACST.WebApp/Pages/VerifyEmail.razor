@@ -43,8 +43,12 @@
 
         @if (!string.IsNullOrWhiteSpace(_errorMessage))
         {
-            <div role="alert" aria-live="polite" class="p-3 rounded-lg border-2 border-destructive bg-destructive/10 text-xs font-mono font-bold text-destructive">
-                @_errorMessage
+            <div role="alert" aria-live="polite" class="p-3.5 rounded-xl border-2 @(_isLockedOut ? "border-black bg-accent text-black shadow-neo-sm" : "border-destructive bg-destructive/10 text-destructive") text-xs font-mono font-bold space-y-1">
+                @if (_isLockedOut)
+                {
+                    <div class="font-black uppercase tracking-wider">Account Temporarily Locked</div>
+                }
+                <div>@_errorMessage</div>
             </div>
         }
 
@@ -162,6 +166,7 @@
     private bool _isResending;
     private bool _initialCooldownStarted;
     private int _cooldownSeconds;
+    private bool _isLockedOut;
     private string? _errorMessage;
     private string? _statusMessage;
     private CancellationTokenSource? _cooldownCts;
@@ -224,6 +229,7 @@
         }
 
         _isResending = true;
+        _isLockedOut = false;
         _errorMessage = null;
         _statusMessage = null;
 
@@ -236,9 +242,15 @@
             };
 
             var response = await Http.PostAsJsonAsync("api/Auth/resend-otp", payload);
-            var result = await response.Content.ReadFromJsonAsync<ApiResult>();
+            ApiResult? result = null;
+            try { result = await response.Content.ReadFromJsonAsync<ApiResult>(); } catch { }
 
-            if (result?.IsSuccess == true)
+            if (response.StatusCode == System.Net.HttpStatusCode.Locked)
+            {
+                _isLockedOut = true;
+                _errorMessage = result?.Message ?? "Too many failed attempts. Your account is temporarily locked for 15 minutes. Please try again later.";
+            }
+            else if (result?.IsSuccess == true)
             {
                 _statusMessage = result.Message ?? "A new code has been sent.";
                 _fromLogin = false;
@@ -264,15 +276,22 @@
     private async Task HandleVerify()
     {
         _isSubmitting = true;
+        _isLockedOut = false;
         _errorMessage = null;
         _statusMessage = null;
 
         try
         {
             var response = await Http.PostAsJsonAsync("api/Auth/verify-email", _model);
-            var result = await response.Content.ReadFromJsonAsync<ApiResult<LoginResponseDto>>();
+            ApiResult<LoginResponseDto>? result = null;
+            try { result = await response.Content.ReadFromJsonAsync<ApiResult<LoginResponseDto>>(); } catch { }
 
-            if (result?.IsSuccess == true && result.Data != null)
+            if (response.StatusCode == System.Net.HttpStatusCode.Locked)
+            {
+                _isLockedOut = true;
+                _errorMessage = result?.Message ?? "Too many failed attempts. Your account is temporarily locked for 15 minutes. Please try again later.";
+            }
+            else if (result?.IsSuccess == true && result.Data != null)
             {
                 _statusMessage = "Email verified. Signing you in...";
                 await AuthState.SetSessionAsync(result.Data);

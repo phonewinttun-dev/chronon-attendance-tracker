@@ -76,7 +76,6 @@ public sealed partial class ClassSessionService
                     StartDatetime = s.StartDatetime,
                     EndDatetime = s.EndDatetime,
                     Status = s.Status,
-                    MagicLinkToken = s.MagicLinkToken,
                     GoogleEventId = s.GoogleEventId
                 })
                 .ToListAsync(cancellationToken);
@@ -112,7 +111,6 @@ public sealed partial class ClassSessionService
                     StartDatetime = s.StartDatetime,
                     EndDatetime = s.EndDatetime,
                     Status = s.Status,
-                    MagicLinkToken = s.MagicLinkToken,
                     GoogleEventId = s.GoogleEventId
                 })
                 .FirstOrDefaultAsync(cancellationToken);

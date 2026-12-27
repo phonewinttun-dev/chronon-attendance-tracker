@@ -2,16 +2,19 @@ using ACST.Database.ApplicationDbContextModels.Models;
 using ACST.Domain.DTOs.RolePermission;
 using ACST.Shared;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ACST.Domain.Features.RolePermission;
 
 public sealed class RolePermissionService : IRolePermissionService
 {
     private readonly AppDbContext _context;
+    private readonly ILogger<RolePermissionService>? _logger;
 
-    public RolePermissionService(AppDbContext context)
+    public RolePermissionService(AppDbContext context, ILogger<RolePermissionService>? logger = null)
     {
         _context = context;
+        _logger = logger;
     }
 
     public async Task<Result<List<RoleResponse>>> GetRolesAsync(CancellationToken cancellationToken = default)
@@ -140,7 +143,8 @@ public sealed class RolePermissionService : IRolePermissionService
         }
         catch (Exception ex)
         {
-            return Result<RoleResponse>.Failure($"System Error: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] CreateRoleAsync => Failed to create role");
+            return Result<RoleResponse>.SystemError("Failed to create role due to an unexpected error.");
         }
     }
-}
+}

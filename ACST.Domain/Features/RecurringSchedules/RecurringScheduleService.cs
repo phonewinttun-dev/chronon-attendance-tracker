@@ -12,6 +12,7 @@ using ACST.Domain.Features.GoogleCalendar;
 using ACST.Domain.DTOs.ClassSession;
 
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 
 namespace ACST.Domain.Features.RecurringSchedules;
@@ -22,17 +23,20 @@ public sealed class RecurringScheduleService : IRecurringScheduleService
     private readonly IClassSessionService _classSessionService;
     private readonly IGoogleCalendarService _googleCalendarService;
     private readonly IHttpContextAccessor? _httpContextAccessor;
+    private readonly ILogger<RecurringScheduleService>? _logger;
 
     public RecurringScheduleService(
-        AppDbContext context, 
-        IClassSessionService classSessionService, 
+        AppDbContext context,
+        IClassSessionService classSessionService,
         IGoogleCalendarService googleCalendarService,
-        IHttpContextAccessor? httpContextAccessor = null)
+        IHttpContextAccessor? httpContextAccessor = null,
+        ILogger<RecurringScheduleService>? logger = null)
     {
         _context = context;
         _classSessionService = classSessionService;
         _googleCalendarService = googleCalendarService;
         _httpContextAccessor = httpContextAccessor;
+        _logger = logger;
     }
 
     private int? CurrentUserId
@@ -98,7 +102,8 @@ public sealed class RecurringScheduleService : IRecurringScheduleService
         }
         catch (Exception ex)
         {
-            return Result<IEnumerable<RecurringScheduleDto>>.Failure($"Failed to retrieve recurring schedules: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetSchedulesByModuleAsync => Failed to retrieve recurring schedules for ModuleId={ModuleId}", moduleId);
+            return Result<IEnumerable<RecurringScheduleDto>>.SystemError("Failed to retrieve recurring schedules.");
         }
     }
     #endregion
@@ -193,7 +198,8 @@ public sealed class RecurringScheduleService : IRecurringScheduleService
         }
         catch (Exception ex)
         {
-            return Result<RecurringScheduleDto>.Failure($"Failed to create recurring schedule: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] CreateScheduleAsync => Failed to create recurring schedule for ModuleId={ModuleId}", moduleId);
+            return Result<RecurringScheduleDto>.SystemError("Failed to create recurring schedule.");
         }
     }
     #endregion
@@ -210,7 +216,8 @@ public sealed class RecurringScheduleService : IRecurringScheduleService
         }
         catch (Exception ex)
         {
-            return Result<RecurringScheduleDto>.Failure($"Failed to update recurring schedule: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] UpdateScheduleAsync => Failed to update recurring schedule {ScheduleId}", id);
+            return Result<RecurringScheduleDto>.SystemError("Failed to update recurring schedule.");
         }
     }
 
@@ -335,7 +342,8 @@ public sealed class RecurringScheduleService : IRecurringScheduleService
         }
         catch (Exception ex)
         {
-            return Result.Failure($"Failed to delete recurring schedule: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] DeleteScheduleAsync => Failed to delete recurring schedule {ScheduleId}", id);
+            return Result.SystemError("Failed to delete recurring schedule.");
         }
     }
     #endregion

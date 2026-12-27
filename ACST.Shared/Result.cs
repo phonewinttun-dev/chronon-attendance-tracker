@@ -11,7 +11,8 @@ public enum ErrorType
     Unauthorized = 4,
     Forbidden = 5,
     Failure = 6,
-    SystemError = 7
+    SystemError = 7,
+    Locked = 8
 }
 
 public class Result
@@ -35,6 +36,7 @@ public class Result
     public static Result NotFound(string message) => new(false, message, ErrorType.NotFound);
     public static Result Conflict(string message) => new(false, message, ErrorType.Conflict);
     public static Result Unauthorized(string message) => new(false, message, ErrorType.Unauthorized);
+    public static Result Locked(string message) => new(false, message, ErrorType.Locked);
     public static Result SystemError(string message) => new(false, message, ErrorType.SystemError);
 }
 
@@ -55,5 +57,6 @@ public class Result<T> : Result
     public new static Result<T> NotFound(string message) => new(false, message, default, ErrorType.NotFound);
     public new static Result<T> Conflict(string message) => new(false, message, default, ErrorType.Conflict);
     public new static Result<T> Unauthorized(string message) => new(false, message, default, ErrorType.Unauthorized);
+    public new static Result<T> Locked(string message) => new(false, message, default, ErrorType.Locked);
     public new static Result<T> SystemError(string message) => new(false, message, default, ErrorType.SystemError);
 }

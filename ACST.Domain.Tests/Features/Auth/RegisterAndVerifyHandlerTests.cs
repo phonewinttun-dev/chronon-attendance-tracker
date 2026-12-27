@@ -326,6 +326,31 @@ public class RegisterAndVerifyHandlerTests
         Assert.Empty(await _context.TblUsers.ToListAsync());
     }
 
+    [Fact]
+    [Trait("Category", "negative")]
+    [Trait("Category", "security")]
+    public async Task VerifyEmail_WrongPasswordAndWrongCode_ReturnIdenticalErrorMessageAndLockOnFifthAttempt()
+    {
+        // Arrange
+        await SeedUserRoleAsync();
+        await _registerHandler.Handle(SignUp("OwnerPass123!"), CancellationToken.None);
+
+        // Act
+        var wrongPassword = await _verifyHandler.Handle(Verify("WrongPass!", "000000"), CancellationToken.None);
+        var rightPasswordWrongCode = await _verifyHandler.Handle(Verify("OwnerPass123!", "000000"), CancellationToken.None);
+        await _verifyHandler.Handle(Verify("OwnerPass123!", "000000"), CancellationToken.None);
+        await _verifyHandler.Handle(Verify("OwnerPass123!", "000000"), CancellationToken.None);
+        var fifthAttempt = await _verifyHandler.Handle(Verify("OwnerPass123!", "000000"), CancellationToken.None);
+
+        // Assert
+        Assert.True(wrongPassword.IsFailure);
+        Assert.True(rightPasswordWrongCode.IsFailure);
+        Assert.Equal(AuthMessages.VerificationInvalid, wrongPassword.Message);
+        Assert.Equal(wrongPassword.Message, rightPasswordWrongCode.Message);
+        Assert.Equal(ACST.Shared.ErrorType.Locked, fifthAttempt.ErrorType);
+        Assert.Equal(AuthMessages.AccountLocked, fifthAttempt.Message);
+    }
+
     private sealed class DummyTokenService : ITokenService
     {
         public string GenerateAccessToken(TblUser user, IEnumerable<string>? permissions = null) => "mock.access.token";

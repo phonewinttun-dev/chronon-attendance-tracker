@@ -1,20 +1,28 @@
+using System.Text.RegularExpressions;
+
 namespace ACST.Api.Middleware;
 
-public sealed class SecurityHeadersMiddleware
+public sealed partial class SecurityHeadersMiddleware
 {
     public const string CorrelationIdHeaderName = "X-Correlation-ID";
     private readonly RequestDelegate _next;
+    private readonly IWebHostEnvironment _environment;
 
-    public SecurityHeadersMiddleware(RequestDelegate next)
+    public SecurityHeadersMiddleware(RequestDelegate next, IWebHostEnvironment environment)
     {
         _next = next;
+        _environment = environment;
     }
+
+    [GeneratedRegex("^[a-zA-Z0-9\\-_]{1,64}$", RegexOptions.CultureInvariant)]
+    private static partial Regex ValidCorrelationIdRegex();
 
     public async Task InvokeAsync(HttpContext context)
     {
-        // Extract incoming correlation ID or generate a new GUID
         string correlationId;
-        if (context.Request.Headers.TryGetValue(CorrelationIdHeaderName, out var existingId) && !string.IsNullOrWhiteSpace(existingId))
+        if (context.Request.Headers.TryGetValue(CorrelationIdHeaderName, out var existingId)
+            && !string.IsNullOrWhiteSpace(existingId)
+            && ValidCorrelationIdRegex().IsMatch(existingId.ToString().Trim()))
         {
             correlationId = existingId.ToString().Trim();
         }
@@ -25,6 +33,12 @@ public sealed class SecurityHeadersMiddleware
 
         context.TraceIdentifier = correlationId;
 
+        var requestPath = context.Request.Path;
+        var isDevDocsPath = _environment.IsDevelopment()
+            && (requestPath.StartsWithSegments("/scalar", StringComparison.OrdinalIgnoreCase)
+                || requestPath.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase));
+        var isMagicLinkPath = requestPath.StartsWithSegments("/api/ClassSessions/magic-link", StringComparison.OrdinalIgnoreCase);
+
         context.Response.OnStarting(() =>
         {
             var headers = context.Response.Headers;
@@ -34,7 +48,15 @@ public sealed class SecurityHeadersMiddleware
             headers["X-Content-Type-Options"] = "nosniff";
             headers["X-Frame-Options"] = "DENY";
             headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-            headers["X-XSS-Protection"] = "1; mode=block";
+            headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()";
+
+            if (!isDevDocsPath)
+            {
+                headers["Content-Security-Policy"] = isMagicLinkPath
+                    ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"
+                    : "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
+            }
+
             return Task.CompletedTask;
         });
 

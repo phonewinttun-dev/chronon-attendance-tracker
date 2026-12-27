@@ -71,7 +71,7 @@ public sealed class ModuleService : IModuleService
     }
 
     #region Get All Modules
-    public async Task<Result<PagedResult<ModuleDto>>> GetAllModulesAsync(PaginationRequest request, long? semesterId = null, CancellationToken cancellationToken = default)
+    public async Task<Result<PagedResult<ModuleDto>>> GetAllModulesAsync(GetModulesRequest request, CancellationToken cancellationToken = default)
     {
         if (request is null)
         {
@@ -84,10 +84,12 @@ public sealed class ModuleService : IModuleService
             var pageSize = request.PageSize.NormalizePageSize();
             var query = ActiveModuleQuery;
 
-            if (semesterId.HasValue)
+            if (request.SemesterId is long semesterId)
             {
-                query = query.Where(m => m.SemesterId == semesterId.Value);
+                query = query.Where(m => m.SemesterId == semesterId);
             }
+
+            query = query.WhereMatchesTerm(request.Search, _context.Database.IsNpgsql());
 
             int totalCount = await query.CountAsync(cancellationToken);
             if (totalCount == 0)
@@ -156,7 +158,8 @@ public sealed class ModuleService : IModuleService
         }
         catch (Exception ex)
         {
-            return Result<PagedResult<ModuleDto>>.SystemError($"Failed to retrieve modules: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetAllModulesAsync => Failed to retrieve modules");
+            return Result<PagedResult<ModuleDto>>.SystemError("Failed to retrieve modules.");
         }
     }
     #endregion
@@ -225,7 +228,8 @@ public sealed class ModuleService : IModuleService
         }
         catch (Exception ex)
         {
-            return Result<ModuleDto>.Failure($"Error retrieving module: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] GetModuleByIdAsync => Failed to retrieve module {ModuleId}", id);
+            return Result<ModuleDto>.SystemError("Failed to retrieve module.");
         }
     }
     #endregion
@@ -657,7 +661,8 @@ public sealed class ModuleService : IModuleService
         }
         catch (Exception ex)
         {
-            return Result.Failure($"Failed to delete module: {ex.Message}");
+            _logger?.LogError(ex, "[ACST.Domain] DeleteModuleAsync => Failed to delete module {ModuleId}", id);
+            return Result.SystemError("Failed to delete module.");
         }
     }
     #endregion

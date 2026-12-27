@@ -22,6 +22,10 @@ namespace ACST.Database.ApplicationDbContextModels.Models
 
         public bool IsEmailVerified { get; set; }
 
+        public int FailedAuthAttempts { get; set; }
+
+        public DateTime? LockoutEnd { get; set; }
+
         public virtual TblRole? Role { get; set; }
 
         public virtual ICollection<TblOtpcode> TblOtpcodes { get; set; } = new List<TblOtpcode>();

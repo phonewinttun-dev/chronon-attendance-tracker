@@ -19,22 +19,53 @@ public sealed class VerifyEmailHandler : IRequestHandler<VerifyEmailRequest, Res
         _authService = authService;
     }
 
+    #region Verify Email
+
     public async ValueTask<Result<LoginResponse>> Handle(VerifyEmailRequest request, CancellationToken cancellationToken)
     {
         var normalizedEmail = OtpService.NormalizeEmail(request.Email);
 
+        if (!_context.Database.IsRelational())
+        {
+            return await ExecuteVerifyAsync(normalizedEmail, request, cancellationToken);
+        }
+
+        return await _context.Database.CreateExecutionStrategy().ExecuteAsync(async token =>
+        {
+            _context.ChangeTracker.Clear();
+            await using var transaction = await _context.Database.BeginTransactionAsync(token);
+            var result = await ExecuteVerifyAsync(normalizedEmail, request, token);
+            await transaction.CommitAsync(token);
+            return result;
+        }, cancellationToken);
+    }
+
+    private async Task<Result<LoginResponse>> ExecuteVerifyAsync(
+        string normalizedEmail,
+        VerifyEmailRequest request,
+        CancellationToken cancellationToken)
+    {
         var user = await OtpService.FindActiveUserByEmailAsync(_context, normalizedEmail, includeRole: true, cancellationToken);
 
-        // Anyone can sign up again with a pending email, so the code alone does not prove whose password is stored.
-        if (user is null || user.IsEmailVerified || string.IsNullOrEmpty(user.PasswordHash) || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user is null || user.IsEmailVerified || string.IsNullOrEmpty(user.PasswordHash))
         {
+            OtpService.BurnConstantTime();
             return Result<LoginResponse>.Failure(AuthMessages.VerificationInvalid);
         }
 
-        var verifyResult = await _otpService.VerifyAsync(user, OtpPurpose.VerifyEmail, request.Code, cancellationToken);
+        // Verify OTP and password together inside one locked flow to prevent pre-OTP password oracles.
+        var verifyResult = await _otpService.VerifyAndValidateAsync(
+            user,
+            OtpPurpose.VerifyEmail,
+            request.Code,
+            () => BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash),
+            cancellationToken);
+
         if (verifyResult.IsFailure)
         {
-            return Result<LoginResponse>.Failure(verifyResult.Message);
+            return verifyResult.ErrorType == ErrorType.Locked
+                ? Result<LoginResponse>.Locked(AuthMessages.AccountLocked)
+                : Result<LoginResponse>.Failure(AuthMessages.VerificationInvalid);
         }
 
         user.IsEmailVerified = true;
@@ -43,4 +74,6 @@ public sealed class VerifyEmailHandler : IRequestHandler<VerifyEmailRequest, Res
 
         return await _authService.CreateSessionAsync(user, cancellationToken);
     }
-}
+
+    #endregion
+}

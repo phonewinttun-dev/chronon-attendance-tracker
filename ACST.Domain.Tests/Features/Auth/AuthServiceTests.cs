@@ -366,10 +366,121 @@ public class AuthServiceTests
         });
     }
 
+    [Fact]
+    [Trait("Category", "negative")]
+    [Trait("Category", "security")]
+    public async Task LoginAsync_FiveFailedAttempts_LocksAccountForFifteenMinutes()
+    {
+        // Arrange
+        var user = new TblUser
+        {
+            Email = "locklogin@example.com",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("CorrectPass!123"),
+            IsEmailVerified = true,
+            DeleteFlag = false
+        };
+        _context.TblUsers.Add(user);
+        await _context.SaveChangesAsync();
+
+        var badRequest = new LoginRequest { Email = "locklogin@example.com", Password = "WrongPassword!" };
+
+        // Act
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            var res = await _service.LoginAsync(badRequest);
+            Assert.True(res.IsFailure);
+            Assert.Equal("Invalid email or password.", res.Message);
+        }
+
+        var fifth = await _service.LoginAsync(badRequest);
+        var withCorrectWhileLocked = await _service.LoginAsync(new LoginRequest
+        {
+            Email = "locklogin@example.com",
+            Password = "CorrectPass!123"
+        });
+
+        // Assert
+        Assert.Equal(ACST.Shared.ErrorType.Locked, fifth.ErrorType);
+        Assert.Equal(AuthMessages.AccountLocked, fifth.Message);
+        Assert.Equal(ACST.Shared.ErrorType.Locked, withCorrectWhileLocked.ErrorType);
+        Assert.NotNull(user.LockoutEnd);
+    }
+
+    [Fact]
+    [Trait("Category", "negative")]
+    [Trait("Category", "security")]
+    public async Task RefreshTokenAsync_ReusedAfterGraceWindow_RevokesAllActiveTokensForUser()
+    {
+        // Arrange
+        var user = new TblUser { Email = "reuse@example.com", IsEmailVerified = true, DeleteFlag = false };
+        _context.TblUsers.Add(user);
+        await _context.SaveChangesAsync();
+
+        var initial = await _service.CreateSessionAsync(user);
+        var rotated = await _service.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = initial.Data!.RefreshToken });
+        Assert.True(rotated.IsSuccess);
+
+        var revokedTokenRow = await _context.TblUsertokens.FirstAsync(row => row.IsRevoked == true);
+        revokedTokenRow.UpdatedAt = DateTime.UtcNow.AddSeconds(-10);
+        await _context.SaveChangesAsync();
+
+        // Act
+        var replay = await _service.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = initial.Data.RefreshToken });
+        var afterReplay = await _service.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = rotated.Data!.RefreshToken });
+
+        // Assert
+        Assert.True(replay.IsFailure);
+        Assert.True(afterReplay.IsFailure);
+    }
+
+    [Fact]
+    [Trait("Category", "positive")]
+    [Trait("Category", "security")]
+    public async Task RefreshTokenAsync_ReusedWithinGraceWindow_DoesNotRevokeNewerToken()
+    {
+        // Arrange
+        var user = new TblUser { Email = "grace@example.com", IsEmailVerified = true, DeleteFlag = false };
+        _context.TblUsers.Add(user);
+        await _context.SaveChangesAsync();
+
+        var initial = await _service.CreateSessionAsync(user);
+        var rotated = await _service.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = initial.Data!.RefreshToken });
+        Assert.True(rotated.IsSuccess);
+
+        // Act (replay immediately within 5-second multi-tab grace window)
+        var replay = await _service.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = initial.Data.RefreshToken });
+        var validFollowUp = await _service.RefreshTokenAsync(new RefreshTokenRequest { RefreshToken = rotated.Data!.RefreshToken });
+
+        // Assert
+        Assert.True(replay.IsFailure);
+        Assert.True(validFollowUp.IsSuccess);
+    }
+
+    [Fact]
+    [Trait("Category", "positive")]
+    [Trait("Category", "security")]
+    public async Task DeleteUserAsync_RevokesAllActiveRefreshTokens()
+    {
+        // Arrange
+        var user = new TblUser { UserId = 99, Email = "deltokens@example.com", IsEmailVerified = true, DeleteFlag = false };
+        _context.TblUsers.Add(user);
+        await _context.SaveChangesAsync();
+        await _service.CreateSessionAsync(user);
+
+        // Act
+        var deleted = await _service.DeleteUserAsync(99);
+
+        // Assert
+        Assert.True(deleted.IsSuccess);
+        var tokens = await _context.TblUsertokens.Where(row => row.UserId == 99).ToListAsync();
+        Assert.All(tokens, tokenRow => Assert.True(tokenRow.IsRevoked));
+    }
+
     private class DummyTokenService : ITokenService
     {
+        private int _counter;
         public string GenerateAccessToken(TblUser user, IEnumerable<string>? permissions = null) => "mock.access.token";
-        public string GenerateRefreshToken() => "mock.refresh.token";
+        public string GenerateRefreshToken() => $"mock.refresh.token.{Interlocked.Increment(ref _counter)}";
         public ClaimsPrincipal GetPrincipalFromExpiredToken(string token) => new ClaimsPrincipal();
     }
 }

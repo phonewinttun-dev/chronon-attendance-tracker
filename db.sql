@@ -219,3 +219,53 @@ WHERE s."Id" = ranked."Id" AND ranked.copy_number > 1;
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_tblsession_schedule_slot_active
   ON public."TblSession" ("RecurringScheduleId", "ScheduledDate") WHERE NOT "IsDeleted";
+
+-- Migration: Account lockout after 5 failed auth/OTP attempts (15 minutes)
+ALTER TABLE public."TblUser"
+  ADD COLUMN IF NOT EXISTS "FailedAuthAttempts" integer NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS "LockoutEnd" timestamp with time zone;
+
+-- Seed RBAC permissions and default User role permissions idempotently
+INSERT INTO public."TblPermission" ("PermissionName")
+SELECT permission_name FROM (VALUES
+  ('Permissions.Roles.View'),
+  ('Permissions.Roles.Manage'),
+  ('Permissions.Modules.View'),
+  ('Permissions.Modules.Create'),
+  ('Permissions.Modules.Update'),
+  ('Permissions.Modules.Delete'),
+  ('Permissions.Semesters.View'),
+  ('Permissions.Semesters.Create'),
+  ('Permissions.Semesters.Update'),
+  ('Permissions.Semesters.Delete'),
+  ('Permissions.ClassSessions.View'),
+  ('Permissions.ClassSessions.Manage'),
+  ('Permissions.ClassSessions.Delete'),
+  ('Permissions.Analytics.View'),
+  ('Permissions.Holidays.View'),
+  ('Permissions.Holidays.Manage'),
+  ('Permissions.RecurringSchedules.View'),
+  ('Permissions.RecurringSchedules.Manage'),
+  ('Permissions.GoogleCalendar.Manage'),
+  ('Permissions.Search.View')
+) AS required_permissions(permission_name)
+WHERE NOT EXISTS (
+  SELECT 1 FROM public."TblPermission" existing_perm
+  WHERE existing_perm."PermissionName" = required_permissions.permission_name
+    AND existing_perm."DeleteFlag" IS NOT TRUE
+);
+
+INSERT INTO public."TblRolePermission" ("RoleId", "PermissionId")
+SELECT role_row."RoleId", perm_row."PermissionId"
+FROM public."TblRole" role_row
+JOIN public."TblPermission" perm_row
+  ON perm_row."PermissionName" NOT IN ('Permissions.Roles.View', 'Permissions.Roles.Manage')
+WHERE role_row."RoleName" = 'User'
+  AND role_row."DeleteFlag" IS NOT TRUE
+  AND perm_row."DeleteFlag" IS NOT TRUE
+  AND NOT EXISTS (
+    SELECT 1 FROM public."TblRolePermission" existing_rp
+    WHERE existing_rp."RoleId" = role_row."RoleId"
+      AND existing_rp."PermissionId" = perm_row."PermissionId"
+      AND existing_rp."DeleteFlag" IS NOT TRUE
+  );

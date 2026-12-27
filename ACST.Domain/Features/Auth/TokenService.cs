@@ -1,10 +1,11 @@
-using ACST.Database.ApplicationDbContextModels.Models;
-using Microsoft.Extensions.Configuration;
-using Microsoft.IdentityModel.Tokens;
+using System.Globalization;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using ACST.Database.ApplicationDbContextModels.Models;
+using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
 
 namespace ACST.Domain.Features.Auth;
 
@@ -17,26 +18,39 @@ public sealed class TokenService : ITokenService
         _configuration = configuration;
     }
 
+    #region Generate Access Token
+
     public string GenerateAccessToken(TblUser user, IEnumerable<string>? permissions = null)
     {
         var jwtSettings = _configuration.GetSection("JwtSettings");
         var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("SecretKey not found.");
         var issuer = jwtSettings["Issuer"];
         var audience = jwtSettings["Audience"];
-        var expiryMinutes = double.Parse(jwtSettings["AccessTokenExpiryMinutes"] ?? "15");
+        var expiryMinutes = double.TryParse(
+            jwtSettings["AccessTokenExpiryMinutes"],
+            NumberStyles.Float,
+            CultureInfo.InvariantCulture,
+            out var parsedMinutes) && parsedMinutes > 0
+            ? parsedMinutes
+            : 15d;
+
+        var now = DateTime.UtcNow;
+        var issuedAtUnix = new DateTimeOffset(now).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
 
         var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey));
         var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
 
         var claims = new List<Claim>
         {
-            new Claim(ClaimTypes.NameIdentifier, user.UserId.ToString()),
-            new Claim(ClaimTypes.Email, user.Email ?? ""),
-            new Claim(ClaimTypes.Name, user.FullName ?? ""),
-            new Claim(ClaimTypes.Role, user.Role?.RoleName ?? "")
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("D")),
+            new(JwtRegisteredClaimNames.Iat, issuedAtUnix, ClaimValueTypes.Integer64),
+            new(ClaimTypes.NameIdentifier, user.UserId.ToString(CultureInfo.InvariantCulture)),
+            new(ClaimTypes.Email, user.Email ?? string.Empty),
+            new(ClaimTypes.Name, user.FullName ?? string.Empty),
+            new(ClaimTypes.Role, user.Role?.RoleName ?? string.Empty)
         };
 
-        if (permissions != null)
+        if (permissions is not null)
         {
             foreach (var permission in permissions)
             {
@@ -51,19 +65,27 @@ public sealed class TokenService : ITokenService
             issuer: issuer,
             audience: audience,
             claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(expiryMinutes),
+            notBefore: now,
+            expires: now.AddMinutes(expiryMinutes),
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
+    #endregion
+
+    #region Generate Refresh Token
+
     public string GenerateRefreshToken()
     {
         var randomNumber = new byte[64];
-        using var rng = RandomNumberGenerator.Create();
-        rng.GetBytes(randomNumber);
+        RandomNumberGenerator.Fill(randomNumber);
         return Convert.ToBase64String(randomNumber);
     }
+
+    #endregion
+
+    #region Validate Expired Token
 
     public ClaimsPrincipal GetPrincipalFromExpiredToken(string token)
     {
@@ -80,11 +102,16 @@ public sealed class TokenService : ITokenService
         };
 
         var tokenHandler = new JwtSecurityTokenHandler();
-        var principal = tokenHandler.ValidateToken(token, tokenValidationParameters, out SecurityToken securityToken);
+        var principal = tokenHandler.ValidateToken(token, tokenValidationParameters, out var securityToken);
 
-        if (securityToken is not JwtSecurityToken jwtSecurityToken || !jwtSecurityToken.Header.Alg.Equals(SecurityAlgorithms.HmacSha256, StringComparison.InvariantCultureIgnoreCase))
+        if (securityToken is not JwtSecurityToken jwtSecurityToken
+            || !jwtSecurityToken.Header.Alg.Equals(SecurityAlgorithms.HmacSha256, StringComparison.InvariantCultureIgnoreCase))
+        {
             throw new SecurityTokenException("Invalid token");
+        }
 
         return principal;
     }
-}
+
+    #endregion
+}

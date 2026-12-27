@@ -4,6 +4,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https: http://localhost:* ws://localhost:* wss://localhost:*; object-src 'none'; base-uri 'self';" />
     <title>ACST.WebApp</title>
     <base href="/" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -16,7 +17,6 @@
     <link rel="apple-touch-icon" href="apple-touch-icon.png" />
     <link href="ACST.WebApp.styles.css" rel="stylesheet" />
     <link rel="manifest" href="manifest.json" />
-    <script src="https://unpkg.com/@lottiefiles/lottie-player@latest/dist/lottie-player.js"></script>
     <script>
         (function() {
             try {
@@ -40,9 +40,32 @@
 
 <body class="bg-background text-foreground font-sans antialiased">
     <div id="app">
-        <div class="flex flex-col h-screen items-center justify-center bg-background gap-4">
-            <lottie-player src="system_loading_screen.json" background="transparent" speed="1" style="width: 240px; height: 240px;" loop autoplay></lottie-player>
-            <div class="text-xs font-mono text-muted-foreground/60 animate-pulse tracking-widest uppercase">Initializing Attendance System</div>
+        <div class="min-h-screen flex items-center justify-center bg-background text-foreground p-6">
+            <div class="w-full max-w-sm bg-card border-2 border-border rounded-2xl p-7 shadow-neo-xl flex flex-col items-center gap-5">
+                <div class="w-full flex items-center justify-between border-b-2 border-border pb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-primary border-2 border-black shadow-neo-sm flex items-center justify-center shrink-0">
+                            <img src="favicon.svg" alt="Chronon" class="w-6 h-6" />
+                        </div>
+                        <div class="text-left">
+                            <div class="font-sans font-black text-lg tracking-tight uppercase leading-none text-foreground">Chronon</div>
+                            <div class="font-mono text-[10px] font-bold uppercase tracking-widest text-muted-foreground mt-1">Attendance Tracker</div>
+                        </div>
+                    </div>
+                    <span class="px-2 py-0.5 bg-accent text-black border-2 border-black rounded-md font-mono font-black text-[10px] uppercase shadow-neo-sm">BOOT</span>
+                </div>
+                <div class="w-full space-y-2">
+                    <div class="w-full h-3.5 bg-muted border-2 border-border rounded-md overflow-hidden shadow-neo-sm p-0.5">
+                        <div class="h-full w-2/3 bg-primary border border-black rounded-sm animate-pulse"></div>
+                    </div>
+                    <div class="flex items-center justify-between font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                        <span class="flex items-center gap-2">
+                            <span class="inline-block w-2.5 h-2.5 rounded-full bg-secondary border-2 border-black animate-bounce"></span>
+                            <span>Initializing Attendance System</span>
+                        </span>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
