@@ -18,6 +18,7 @@ public static class AuthMessages
     public const string VerificationInvalid = "The email, password or code is not correct. If you signed up more than once, use your latest password or register again.";
     public const string ForgotPasswordSent = "If an account exists for this email, a code has been sent.";
     public const string SendFailed = "We could not send the code. Please try again.";
+    public const string AccountLocked = "Too many failed attempts. Your account is temporarily locked for 15 minutes. Please try again later.";
 }
 
 public sealed record RegisterRequest : IRequest<Result<RegisterResponse>>
@@ -106,4 +107,3 @@ public sealed record UserAccountResponse
     public string? RoleName { get; set; }
     public DateTime? CreatedAt { get; set; }
 }
-
