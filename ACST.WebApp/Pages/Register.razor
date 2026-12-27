@@ -268,7 +268,6 @@
 
 @code {
     private RegisterRequestDto _registerModel = new();
-    private List<RoleDto>? _roles;
     private bool _isSubmitting;
     private bool _isRetrying;
     private int _retryAttempt = 1;
@@ -277,46 +276,8 @@
     private bool _showConfirmPassword;
     private string? _errorMessage;
 
-    protected override async Task OnInitializedAsync()
-    {
-        try
-        {
-            var res = await Http.GetFromJsonAsync<ApiResult<List<RoleDto>>>("api/RolePermission/roles");
-
-            if (res?.IsSuccess == true && res.Data is not null)
-            {
-                _roles = res.Data;
-                var userRole = _roles.FirstOrDefault(r => r.RoleName.Equals("User", StringComparison.OrdinalIgnoreCase))
-                            ?? _roles.FirstOrDefault(r => !r.RoleName.Equals("Admin", StringComparison.OrdinalIgnoreCase))
-                            ?? _roles.FirstOrDefault();
-
-                if (userRole is not null)
-                {
-                    _registerModel.RoleId = userRole.RoleId;
-                }
-            }
-        }
-        catch
-        {
-        }
-    }
-
     private async Task HandleRegister()
     {
-        if (_registerModel.RoleId == 0)
-        {
-            if (_roles is not null && _roles.Any())
-            {
-                var userRole = _roles.FirstOrDefault(r => r.RoleName.Equals("User", StringComparison.OrdinalIgnoreCase))
-                            ?? _roles.First();
-                _registerModel.RoleId = userRole.RoleId;
-            }
-            else
-            {
-                _registerModel.RoleId = 2;
-            }
-        }
-
         _isSubmitting = true;
         _isRetrying = false;
         _retryAttempt = 1;
