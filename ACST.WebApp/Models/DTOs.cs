@@ -29,13 +29,6 @@ public class ModuleDto
     public List<RecurringScheduleDto> Schedules { get; set; } = new();
 }
 
-public class HolidayDto
-{
-    public long Id { get; set; }
-    public DateOnly HolidayDate { get; set; }
-    public string Name { get; set; } = string.Empty;
-}
-
 public class ClassSessionDto
 {
     public long Id { get; set; }
@@ -279,13 +272,6 @@ public class DashboardDailyWeeklyDto
     public List<DailyAttendanceDto> DailyAttendance { get; set; } = new();
     public List<WeeklyAttendanceDto> WeeklyAttendance { get; set; } = new();
     public List<MonthlyAttendanceDto> MonthlyAttendance { get; set; } = new();
-}
-
-public class ImportGoogleHolidaysRequest
-{
-    public string CalendarId { get; set; } = string.Empty;
-    public DateOnly StartDate { get; set; }
-    public DateOnly EndDate { get; set; }
 }
 
 // Role & Permission Management DTOs

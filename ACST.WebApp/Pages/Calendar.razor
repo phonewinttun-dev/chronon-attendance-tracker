@@ -1,5 +1,6 @@
 @page "/calendar"
 @implements IDisposable
+@using ACST.Shared.Calendars
 @using ACST.WebApp.Models
 @using System.Globalization
 @inject HttpClient Http
@@ -12,7 +13,7 @@
 <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
     <div>
         <h1 class="text-3xl font-black tracking-tight text-foreground font-sans">Schedule Calendar</h1>
-        <p class="text-xs text-muted-foreground font-mono mt-1">View monthly schedules, class sessions, and holidays.</p>
+        <p class="text-xs text-muted-foreground font-mono mt-1">View monthly schedules, Burmese lunar dates, and Myanmar public holidays.</p>
     </div>
 </div>
 
@@ -40,7 +41,26 @@
     </div>
 
     <!-- Filters -->
-    <div class="flex items-center gap-3">
+    <div class="flex items-center flex-wrap gap-3">
+        <div class="inline-flex items-center border-2 border-border rounded-lg overflow-hidden shadow-neo-sm bg-card"
+             role="group"
+             aria-label="Burmese calendar language"
+             data-testid="calendar-lang-toggle">
+            <button type="button"
+                    class="px-3 py-2 text-xs transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary @(_showMyanmarScript ? "bg-primary text-black font-black" : "bg-card text-muted-foreground hover:bg-muted font-bold")"
+                    aria-pressed="@_showMyanmarScript"
+                    data-testid="calendar-lang-mm"
+                    @onclick="() => SetMyanmarScript(true)">
+                MM
+            </button>
+            <button type="button"
+                    class="px-3 py-2 text-xs border-l-2 border-border transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary @(!_showMyanmarScript ? "bg-primary text-black font-black" : "bg-card text-muted-foreground hover:bg-muted font-bold")"
+                    aria-pressed="@(!_showMyanmarScript)"
+                    data-testid="calendar-lang-en"
+                    @onclick="() => SetMyanmarScript(false)">
+                EN
+            </button>
+        </div>
         <CustomSelect TValue="long"
                       Value="_selectedSemesterId"
                       ValueChanged="OnSemesterChanged"
@@ -105,29 +125,41 @@
                 var isCurrentMonth = day.Month == _viewDate.Month;
                 var isToday = day == DateOnly.FromDateTime(DateTime.Today);
                 var daySessions = GetSessionsForDay(day);
-                var dayHolidays = GetHolidaysForDay(day);
+                var mmDate = GetMyanmarDate(day);
+                var lunarLabel = _showMyanmarScript ? mmDate.ShortLabelMm : mmDate.ShortLabelEn;
+                var isMajorMoon = mmDate.MoonPhase is MyanmarMoonPhase.FullMoon or MyanmarMoonPhase.NewMoon;
 
-                <div class="h-[140px] p-2 flex flex-col bg-card hover:bg-muted/30 transition-colors
-                            @(isCurrentMonth ? "" : "bg-muted/20 opacity-50")">
+                <div class="h-[154px] p-2 flex flex-col bg-card hover:bg-muted/30 transition-colors
+                            @(isCurrentMonth ? "" : "bg-muted/20 opacity-50")"
+                     data-date="@day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">
                     <!-- Day Indicator Header -->
-                    <div class="flex justify-between items-center mb-1">
-                        <div>
-                            @if (dayHolidays.Any())
+                    <div class="flex justify-between items-center gap-1 mb-1">
+                        <div class="flex items-center gap-1 min-w-0">
+                            @if (mmDate.IsSabbath)
                             {
-                                <span class="w-2 h-2 rounded-full bg-accent border border-black inline-block" title="Holiday today"></span>
+                                <span class="w-2 h-2 rounded-full bg-neo-lavender border border-black shrink-0"
+                                      title="@(_showMyanmarScript ? "ဥပုသ်နေ့ (Sabbath)" : "Sabbath Day (ဥပုသ်နေ့)")"></span>
                             }
+                            <span class="text-[10px] leading-relaxed py-0.5 font-sans truncate @(isMajorMoon ? "font-black text-foreground" : "font-bold text-muted-foreground")"
+                                  title="@($"{mmDate.ShortLabelMm} ({mmDate.ShortLabelEn}) — ME {mmDate.MyanmarYear}")"
+                                  data-testid="lunar-date-label">
+                                @lunarLabel
+                            </span>
                         </div>
-                        <span class="font-mono text-xs font-bold rounded-md w-6 h-6 inline-flex items-center justify-center
+                        <span class="font-mono text-xs font-bold rounded-md w-6 h-6 shrink-0 inline-flex items-center justify-center
                                      @(isToday ? "bg-accent text-black font-black border border-black shadow-neo-sm" : "text-muted-foreground")">
                             @day.Day
                         </span>
                     </div>
 
                     <!-- Holidays Box -->
-                    @foreach (var hol in dayHolidays)
+                    @foreach (var hol in mmDate.Holidays)
                     {
-                        <div class="mt-1 px-1.5 py-0.5 text-[9px] font-bold text-black bg-accent border border-black rounded shadow-neo-sm truncate font-mono" title="Holiday: @hol.Name">
-                            @hol.Name
+                        var holidayLabel = _showMyanmarScript ? hol.NameMm : hol.NameEn;
+                        <div class="mt-0.5 px-1.5 py-1 text-[10px] leading-snug font-bold text-black bg-accent border border-black rounded shadow-neo-sm truncate font-sans"
+                             title="@($"{hol.NameEn} — {hol.NameMm}")"
+                             data-testid="holiday-badge">
+                            @holidayLabel
                         </div>
                     }
                     
@@ -206,6 +238,10 @@
                     <button class="neo-btn-accent py-2 px-4 rounded-xl text-xs" 
                             @onclick='() => RequestUpdateSessionStatus("Cancelled")' disabled="@_isUpdating">
                         Mark Cancelled
+                    </button>
+                    <button class="neo-btn bg-neo-lavender text-black border-2 border-black py-2 px-4 rounded-xl text-xs font-extrabold"
+                            @onclick='() => RequestUpdateSessionStatus("Holiday")' disabled="@_isUpdating">
+                        Mark Holiday
                     </button>
                     <button class="neo-btn bg-card text-foreground border-2 border-border py-2 px-4 rounded-xl text-xs font-bold" 
                             @onclick='() => RequestUpdateSessionStatus("Not Marked")' disabled="@_isUpdating">
@@ -312,7 +348,8 @@
     private long _selectedSemesterId = 0;
 
     private List<ClassSessionDto> _sessions = new();
-    private List<HolidayDto> _holidays = new();
+    private readonly Dictionary<DateOnly, MyanmarDateInfo> _myanmarDates = new();
+    private bool _showMyanmarScript = true;
 
     // Modal state
     private bool _showDetailsModal = false;
@@ -352,6 +389,7 @@
     private void UpdateCalendarGrid()
     {
         _calendarDays.Clear();
+        _myanmarDates.Clear();
         var firstDayOfMonth = new DateOnly(_viewDate.Year, _viewDate.Month, 1);
         
         // Find Sunday of the starting week.
@@ -360,8 +398,27 @@
 
         for (int i = 0; i < 42; i++)
         {
-            _calendarDays.Add(startDate.AddDays(i));
+            var date = startDate.AddDays(i);
+            _calendarDays.Add(date);
+            _myanmarDates[date] = MyanmarCalendar.FromGregorian(date);
         }
+    }
+
+    private void SetMyanmarScript(bool showMyanmar)
+    {
+        _showMyanmarScript = showMyanmar;
+    }
+
+    private MyanmarDateInfo GetMyanmarDate(DateOnly date)
+    {
+        if (_myanmarDates.TryGetValue(date, out var cached))
+        {
+            return cached;
+        }
+
+        var computed = MyanmarCalendar.FromGregorian(date);
+        _myanmarDates[date] = computed;
+        return computed;
     }
 
     private async Task LoadSemesters()
@@ -385,16 +442,6 @@
         _isLoading = true;
         try
         {
-            // Load holidays if not loaded yet
-            if (_holidays == null || !_holidays.Any())
-            {
-                var holResult = await Http.GetPagedResultAsync<HolidayDto>("api/holidays", _cts.Token);
-                if (holResult != null && holResult.IsSuccess)
-                {
-                    _holidays = holResult.Data ?? new();
-                }
-            }
-
             // Load sessions only for the current month
             var startOfMonth = new DateOnly(_viewDate.Year, _viewDate.Month, 1);
             var endOfMonth = new DateOnly(_viewDate.Year, _viewDate.Month, DateTime.DaysInMonth(_viewDate.Year, _viewDate.Month));
@@ -465,11 +512,6 @@
     private List<ClassSessionDto> GetSessionsForDay(DateOnly date)
     {
         return _sessions.Where(s => s.SessionDate == date).ToList();
-    }
-
-    private List<HolidayDto> GetHolidaysForDay(DateOnly date)
-    {
-        return _holidays.Where(h => h.HolidayDate == date).ToList();
     }
 
     private string FormatTime(DateTime utcTime)
@@ -571,6 +613,8 @@
             "Present" => "bg-primary text-black font-black font-mono border-2 border-black shadow-neo-sm px-3 py-0.5 rounded-md text-xs",
             "Absent" => "bg-destructive text-black font-black font-mono border-2 border-black shadow-neo-sm px-3 py-0.5 rounded-md text-xs",
             "Late" => "bg-accent text-black font-black font-mono border-2 border-black shadow-neo-sm px-3 py-0.5 rounded-md text-xs",
+            "Cancelled" => "bg-muted text-foreground font-black font-mono border-2 border-black shadow-neo-sm px-3 py-0.5 rounded-md text-xs",
+            "Holiday" => "bg-neo-lavender text-black font-black font-mono border-2 border-black shadow-neo-sm px-3 py-0.5 rounded-md text-xs",
             _ => "bg-card text-foreground font-bold font-mono border-2 border-border shadow-neo-sm px-3 py-0.5 rounded-md text-xs"
         };
     }
