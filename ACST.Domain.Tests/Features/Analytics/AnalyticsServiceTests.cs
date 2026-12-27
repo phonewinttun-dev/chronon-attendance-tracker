@@ -19,7 +19,7 @@ public class AnalyticsServiceTests
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
-            
+
         _context = new AppDbContext(options);
         _service = new AnalyticsService(_context);
     }
@@ -111,7 +111,7 @@ public class AnalyticsServiceTests
         Assert.Equal(1, data.HolidaySessions);
         Assert.Equal(1, data.NotMarkedSessions);
         Assert.Equal(3, data.ValidSessions); // 5 - (1 cancelled + 1 holiday)
-        
+
         // Present (1) / Valid (3) * 100 = 33.33%
         Assert.Equal(33.33, data.SemesterHealthRate);
         Assert.Equal(33.33, data.CalculatedRate);
@@ -256,7 +256,7 @@ public class AnalyticsServiceTests
         Assert.True(result.IsSuccess);
         var data = result.Data;
         Assert.NotNull(data);
-        
+
         // Present (1) / Valid (2) * 100 = 50%
         Assert.Equal(50.0, data.TodayAttendanceRate);
     }

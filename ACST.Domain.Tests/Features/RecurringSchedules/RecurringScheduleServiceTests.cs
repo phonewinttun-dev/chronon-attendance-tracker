@@ -24,7 +24,7 @@ public class RecurringScheduleServiceTests
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .ConfigureWarnings(x => x.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
             .Options;
-            
+
         _context = new AppDbContext(options);
         _googleCalendarMock = new DisabledGoogleCalendarService(new NullLogger<DisabledGoogleCalendarService>());
         var classSessionService = new ClassSessionService(_context, _googleCalendarMock, NullLogger<ClassSessionService>.Instance, httpContextAccessor: TestUser.Accessor(1, "Admin"));

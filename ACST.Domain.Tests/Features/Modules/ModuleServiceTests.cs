@@ -29,7 +29,7 @@ public class ModuleServiceTests
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .ConfigureWarnings(x => x.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.InMemoryEventId.TransactionIgnoredWarning))
             .Options;
-            
+
         _context = new AppDbContext(options);
         _calendarSpy = new TestGoogleCalendarService();
         var classSessionService = new ClassSessionService(_context, _calendarSpy, NullLogger<ClassSessionService>.Instance, httpContextAccessor: TestUser.Accessor(1, "Admin"));
@@ -52,7 +52,7 @@ public class ModuleServiceTests
 
         var module = new TblModule { Name = "Math 101", ModuleCode = "MATH-101", Semester = semester };
         _context.TblModules.Add(module);
-        
+
         await _context.SaveChangesAsync();
 
         var schedule = new TblRecurringSchedule
@@ -251,7 +251,7 @@ public class ModuleServiceTests
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Data);
         Assert.Single(result.Data.Schedules);
-        
+
         var scheduleDto = result.Data.Schedules.First();
         Assert.Equal((short)DayOfWeek.Monday, scheduleDto.DayOfWeek);
 
@@ -458,13 +458,23 @@ public class ModuleServiceTests
 
         var scheduleA = new TblRecurringSchedule
         {
-            ModuleId = module.Id, SemesterId = semester.Id, DayOfWeek = 1,
-            StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(11, 0), IsActive = true, IsDeleted = false
+            ModuleId = module.Id,
+            SemesterId = semester.Id,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(11, 0),
+            IsActive = true,
+            IsDeleted = false
         };
         var scheduleB = new TblRecurringSchedule
         {
-            ModuleId = module.Id, SemesterId = semester.Id, DayOfWeek = 3,
-            StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(11, 0), IsActive = true, IsDeleted = false
+            ModuleId = module.Id,
+            SemesterId = semester.Id,
+            DayOfWeek = 3,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(11, 0),
+            IsActive = true,
+            IsDeleted = false
         };
         _context.TblRecurringSchedules.AddRange(scheduleA, scheduleB);
         await _context.SaveChangesAsync();
@@ -473,22 +483,40 @@ public class ModuleServiceTests
         // Schedule A has a future session.
         var futureSessionA = new TblSession
         {
-            ModuleId = module.Id, SemesterId = semester.Id, RecurringScheduleId = scheduleA.Id,
-            SessionDate = new DateOnly(2026, 1, 12), StartDatetime = DateTime.UtcNow.AddDays(2), EndDatetime = DateTime.UtcNow.AddDays(2).AddHours(2),
-            Status = "Not Marked", GoogleEventId = "google-event-A", IsDeleted = false
+            ModuleId = module.Id,
+            SemesterId = semester.Id,
+            RecurringScheduleId = scheduleA.Id,
+            SessionDate = new DateOnly(2026, 1, 12),
+            StartDatetime = DateTime.UtcNow.AddDays(2),
+            EndDatetime = DateTime.UtcNow.AddDays(2).AddHours(2),
+            Status = "Not Marked",
+            GoogleEventId = "google-event-A",
+            IsDeleted = false
         };
         // Schedule B has a future session (which should be soft-deleted) and a past session (which should NOT be deleted because start < utcnow).
         var futureSessionB = new TblSession
         {
-            ModuleId = module.Id, SemesterId = semester.Id, RecurringScheduleId = scheduleB.Id,
-            SessionDate = new DateOnly(2026, 1, 14), StartDatetime = DateTime.UtcNow.AddDays(4), EndDatetime = DateTime.UtcNow.AddDays(4).AddHours(2),
-            Status = "Not Marked", GoogleEventId = "google-event-B", IsDeleted = false
+            ModuleId = module.Id,
+            SemesterId = semester.Id,
+            RecurringScheduleId = scheduleB.Id,
+            SessionDate = new DateOnly(2026, 1, 14),
+            StartDatetime = DateTime.UtcNow.AddDays(4),
+            EndDatetime = DateTime.UtcNow.AddDays(4).AddHours(2),
+            Status = "Not Marked",
+            GoogleEventId = "google-event-B",
+            IsDeleted = false
         };
         var pastSessionB = new TblSession
         {
-            ModuleId = module.Id, SemesterId = semester.Id, RecurringScheduleId = scheduleB.Id,
-            SessionDate = new DateOnly(2026, 1, 7), StartDatetime = DateTime.UtcNow.AddDays(-5), EndDatetime = DateTime.UtcNow.AddDays(-5).AddHours(2),
-            Status = "Present", GoogleEventId = "google-event-B-past", IsDeleted = false
+            ModuleId = module.Id,
+            SemesterId = semester.Id,
+            RecurringScheduleId = scheduleB.Id,
+            SessionDate = new DateOnly(2026, 1, 7),
+            StartDatetime = DateTime.UtcNow.AddDays(-5),
+            EndDatetime = DateTime.UtcNow.AddDays(-5).AddHours(2),
+            Status = "Present",
+            GoogleEventId = "google-event-B-past",
+            IsDeleted = false
         };
         _context.TblSessions.AddRange(futureSessionA, futureSessionB, pastSessionB);
         await _context.SaveChangesAsync();
@@ -548,8 +576,13 @@ public class ModuleServiceTests
 
         var existingSchedule = new TblRecurringSchedule
         {
-            ModuleId = module.Id, SemesterId = semester.Id, DayOfWeek = 1,
-            StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(11, 0), IsActive = true, IsDeleted = false
+            ModuleId = module.Id,
+            SemesterId = semester.Id,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(11, 0),
+            IsActive = true,
+            IsDeleted = false
         };
         _context.TblRecurringSchedules.Add(existingSchedule);
         await _context.SaveChangesAsync();
@@ -580,7 +613,7 @@ public class ModuleServiceTests
             .ToListAsync();
 
         Assert.Equal(2, dbSchedules.Count);
-        
+
         var modified = dbSchedules.First(s => s.Id == existingSchedule.Id);
         Assert.Equal(new TimeOnly(10, 0), modified.StartTime);
 
@@ -636,17 +669,28 @@ public class ModuleServiceTests
 
         var schedule = new TblRecurringSchedule
         {
-            ModuleId = module.Id, SemesterId = semester.Id, DayOfWeek = 1,
-            StartTime = new TimeOnly(9, 0), EndTime = new TimeOnly(11, 0), IsActive = true, IsDeleted = false
+            ModuleId = module.Id,
+            SemesterId = semester.Id,
+            DayOfWeek = 1,
+            StartTime = new TimeOnly(9, 0),
+            EndTime = new TimeOnly(11, 0),
+            IsActive = true,
+            IsDeleted = false
         };
         _context.TblRecurringSchedules.Add(schedule);
         await _context.SaveChangesAsync();
 
         var session = new TblSession
         {
-            ModuleId = module.Id, SemesterId = semester.Id, RecurringScheduleId = schedule.Id,
-            SessionDate = new DateOnly(2026, 1, 12), StartDatetime = DateTime.UtcNow.AddDays(2), EndDatetime = DateTime.UtcNow.AddDays(2).AddHours(2),
-            Status = "Not Marked", GoogleEventId = "throw-event-id", IsDeleted = false
+            ModuleId = module.Id,
+            SemesterId = semester.Id,
+            RecurringScheduleId = schedule.Id,
+            SessionDate = new DateOnly(2026, 1, 12),
+            StartDatetime = DateTime.UtcNow.AddDays(2),
+            EndDatetime = DateTime.UtcNow.AddDays(2).AddHours(2),
+            Status = "Not Marked",
+            GoogleEventId = "throw-event-id",
+            IsDeleted = false
         };
         _context.TblSessions.Add(session);
         await _context.SaveChangesAsync();

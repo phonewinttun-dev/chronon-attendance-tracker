@@ -19,7 +19,7 @@ public sealed class DisabledGoogleCalendarService : IGoogleCalendarService
     public Task<Result<string>> CreateEventAsync(string title, DateTime startUtc, DateTime endUtc, string description, Guid sessionToken, CancellationToken cancellationToken = default)
     {
         _logger.LogInformation("DisabledGoogleCalendarService: Google Calendar integration is disabled. Simulated event creation for: {Title}", title);
-        
+
         var dummyEventId = $"mock_google_event_{Guid.NewGuid():N}";
         return Task.FromResult(Result<string>.Success(dummyEventId, "Mock event created successfully."));
     }

@@ -42,7 +42,7 @@ public sealed record GenerateSessionsRequest
 {
     [Required]
     public long SemesterId { get; set; }
-    
+
     public long? ModuleId { get; set; }
 
     public bool SyncWithGoogleCalendar { get; set; } = true;
