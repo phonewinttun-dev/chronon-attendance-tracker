@@ -1,0 +1,166 @@
+@using System.Net
+@using Microsoft.Extensions.Configuration
+@implements IAsyncDisposable
+@inject IConfiguration Configuration
+@inject IJSRuntime JS
+@inject HttpClient Http
+@inject NavigationManager Navigation
+@inject AuthStateService AuthState
+
+@if (_isAvailable)
+{
+    <div id="google-sign-in" class="mt-6 space-y-4" aria-busy="@(_isLoading || _isSubmitting ? "true" : "false")">
+        <div class="flex items-center gap-3 font-mono text-xs font-bold uppercase tracking-wider text-muted-foreground">
+            <span class="flex-1 border-t-2 border-border" aria-hidden="true"></span>
+            <span>Or</span>
+            <span class="flex-1 border-t-2 border-border" aria-hidden="true"></span>
+        </div>
+
+        @if (_errorMessage is not null)
+        {
+            <div role="alert" class="bg-destructive text-black border-2 border-black font-bold p-3.5 rounded-xl shadow-neo-sm text-xs font-mono">
+                @_errorMessage
+            </div>
+        }
+
+        <!-- Google draws a light button in a frame. The light colour scheme stops the browser painting a backdrop behind it in dark mode. -->
+        <div class="bg-white border-2 border-border rounded-xl shadow-neo p-2 @(_isSubmitting ? "opacity-60 pointer-events-none" : "")" style="color-scheme: light">
+            <div @ref="_container" class="flex justify-center min-h-[44px] items-center"></div>
+        </div>
+
+        <p role="status" class="text-center font-mono text-xs font-bold text-muted-foreground">
+            @(_isSubmitting ? "Signing in with Google..." : _isLoading ? "Loading Google sign-in..." : "")
+        </p>
+    </div>
+}
+
+@code {
+    private const string GenericError = "Google sign-in could not be completed. Please try again or use your email and password.";
+    private const string ConnectionError = "Unable to connect to the server after multiple attempts. Please check your connection.";
+
+    private readonly string _key = Guid.NewGuid().ToString("N");
+    private ElementReference _container;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<GoogleSignInButton>? _self;
+    private string _clientId = string.Empty;
+    private bool _isAvailable;
+    private bool _isLoading = true;
+    private bool _isSubmitting;
+    private bool _isDisposed;
+    private string? _errorMessage;
+
+    protected override void OnInitialized()
+    {
+        _clientId = Configuration["GoogleAuth:ClientId"] ?? string.Empty;
+        _isAvailable = !string.IsNullOrWhiteSpace(_clientId);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !_isAvailable)
+        {
+            return;
+        }
+
+        try
+        {
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Auth/GoogleSignInButton.razor.js");
+            if (_isDisposed)
+            {
+                await _module.DisposeAsync();
+                return;
+            }
+
+            _self = DotNetObjectReference.Create(this);
+            _isAvailable = await _module.InvokeAsync<bool>("render", _container, _self, _key, _clientId);
+        }
+        catch (JSException)
+        {
+            // Email sign-in still works, so hide the Google option.
+            _isAvailable = false;
+        }
+
+        _isLoading = false;
+        if (!_isDisposed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task HandleCredentialAsync(string credential)
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            _errorMessage = await SignInAsync(credential);
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task<string?> SignInAsync(string credential)
+    {
+        HttpStatusCode statusCode;
+        ApiResult<LoginResponseDto>? result = null;
+        try
+        {
+            using var response = await Http.PostAsJsonAsync("api/Auth/google", new { idToken = credential });
+            statusCode = response.StatusCode;
+            try
+            {
+                result = await response.Content.ReadFromJsonAsync<ApiResult<LoginResponseDto>>();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+            }
+        }
+        catch (Exception)
+        {
+            return ConnectionError;
+        }
+
+        if (result is { IsSuccess: true, Data: not null })
+        {
+            await Toast.Success("Login Successful", $"Welcome {result.Data.FullName} ({result.Data.RoleName}).");
+            await AuthState.SetSessionAsync(result.Data);
+            Navigation.NavigateTo("dashboard");
+            return null;
+        }
+
+        var hasUserMessage = statusCode is HttpStatusCode.BadRequest or HttpStatusCode.Locked or HttpStatusCode.TooManyRequests;
+        return hasUserMessage && !string.IsNullOrWhiteSpace(result?.Message) ? result.Message : GenericError;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _isDisposed = true;
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("release", _key);
+                await _module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        _self?.Dispose();
+    }
+}
