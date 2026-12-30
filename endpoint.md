@@ -18,11 +18,23 @@ This document lists all of the HTTP endpoints defined within the project, detail
 | `POST` | `api/Auth/resend-otp` | `ResendOtp` | *None (Public)* | Re-issues a 6-digit OTP for `VerifyEmail` or `ResetPassword` subject to 60 s cooldown and 5/hour cap (Rate limited: 20 req/min). |
 | `POST` | `api/Auth/forgot-password` | `ForgotPassword` | *None (Public)* | Emails a 6-digit password reset OTP for verified accounts; always returns `200 OK` with a neutral message to prevent account enumeration (Rate limited: 20 req/min). |
 | `POST` | `api/Auth/reset-password` | `ResetPassword` | *None (Public)* | Validates the 6-digit reset OTP, updates the user's password, and revokes all existing refresh tokens (Rate limited: 20 req/min). |
-| `POST` | `api/Auth/login` | `Login` | *None (Public)* | Authenticates user credentials and issues JWT access & refresh tokens; returns `403 Forbidden` if the account's email is not yet verified (Rate limited: 20 req/min). |
+| `POST` | `api/Auth/login` | `Login` | *None (Public)* | Authenticates user credentials and issues JWT access & refresh tokens; returns `403 Forbidden` if the account's email is not yet verified. An account without a password (Google only) gets the same `400` message as wrong credentials, and the attempt does not count toward lockout (Rate limited: 20 req/min). |
+| `POST` | `api/Auth/google` | `GoogleLogin` | *None (Public)* | Signs in or signs up with a Google ID token sent as `{ "idToken": "..." }`; returns the same `LoginResponse` as `login`. See the table below (Rate limited: 20 req/min). |
 | `POST` | `api/Auth/refresh-token` | `RefreshToken` | *None (Public)* | Rotates expired access token using a valid refresh token (Rate limited: 60 req/min). |
 | `POST` | `api/Auth/logout` | `Logout` | *None (Public)* | Revokes the given refresh token; always returns `200 OK`, also for unknown tokens (Rate limited: 60 req/min). |
 | `GET` | `api/Auth/users` | `GetUsers` | `Permissions.Roles.View` *(Authenticated)* | Retrieves all registered system user accounts. |
 | `DELETE` | `api/Auth/users/{userId}` | `DeleteUser` | `Admin` role only | Soft deletes a registered system user account. Admins cannot delete their own account. |
+
+**Google sign-in failures.** The `400` message is the same for every reason, so a caller cannot learn why a token was refused or whether an account exists. The server log holds the reason, without the token or email.
+
+| Status | When |
+| :--- | :--- |
+| `400` | The token is missing, malformed, expired, forged or issued for another app; Google has not verified the email; the API has no `GoogleCalendar:ClientId`; or the account is already linked to another Google identity. |
+| `423` | The account is locked. Nothing is linked or changed. |
+| `429` | Too many requests. |
+| `500` | The `User` role is missing, or Google's certificates cannot be reached. |
+
+**Which account is used.** The API looks for the Google identity first, then for the email. If neither matches, it creates a verified account with the `User` role and no password. When it links by email, a verified account keeps its password. An unverified account loses its password, because whoever set it never proved they own the email.
 
 ---
 

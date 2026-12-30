@@ -67,6 +67,7 @@ Chronon is organized into **10 core feature modules**, coordinating frontend vie
 * **JWT Token Lifecycles**: Issues cryptographically signed JWT access tokens and long-lived refresh tokens with automatic token rotation.
 * **Security & IP Rate Limiting**: Built-in fixed-window rate limiters (`auth-policy`: 20 req/min) mitigate brute-force attempts on login and registration endpoints. Behind a proxy all users share one limit until `RateLimiting__ClientIpHeader` names a header that the host always overwrites (for example `CF-Connecting-IP`). To check: send 21 logins in a minute, each with a different fake value in that header. The last one must return `429`.
 * **User Lifecycle**: Supports user registration, profile queries, and administrative soft deletion.
+* **Google Sign-In**: Users can sign up and sign in with Google or with email and password. It is hidden until it is set up; see [Google Sign-In Setup](#google-sign-in-setup).
 
 ### 2. Role & Permission Management (RBAC)
 * **Granular Matrix**: Dynamic mapping of system roles (`Admin`, `User`, etc.) to functional permissions across all endpoints.
@@ -164,6 +165,46 @@ flowchart TD
 
 #### Stage 4: Analytics Monitoring
 1. **Visual Health Assessment**: The Blazor dashboard shows current stats and monthly trend charts, with color-coded alerts when attendance falls below the 75% threshold.
+
+---
+
+## Google Sign-In Setup
+
+Google sign-in asks only for the user's name, email and profile picture. It never asks for calendar access, and it works even when `GoogleCalendar:Enabled` is `false`.
+
+```mermaid
+flowchart TD
+    A["Continue with Google"] --> B["Web app sends the ID token to POST /api/Auth/google"]
+    B --> C{"Token valid and email verified by Google?"}
+    C -- No --> X["400, same message for every reason"]
+    C -- Yes --> D{"Google identity or email already known?"}
+    D -- No --> E["Create a verified account without a password"]
+    D -- Yes --> F{"Account locked?"}
+    F -- Yes --> Y["423"]
+    F -- No --> H["Link if needed. An unverified account loses its password"]
+    E --> S["Chronon session, then dashboard"]
+    H --> S
+```
+
+1. **Update the database**: apply `db.sql` before starting the new API. It adds `TblUserExternalLogin` and allows one active account per email. If active accounts already share an email, it stops and lists their user IDs.
+2. **Create the client ID**: in Google Cloud Console, create an OAuth client of type **Web application**. Under **Authorized JavaScript origins** add `http://localhost`, `http://localhost:5199`, `https://localhost:7094`, and the address of the deployed web app. Use the scheme and host only, without a path or a final `/`.
+3. **Set the same client ID in both places**. If they differ, the API refuses every Google sign-in.
+
+| App | Setting | Where |
+| :--- | :--- | :--- |
+| API | `GoogleCalendar:ClientId` | Locally `dotnet user-secrets set "GoogleCalendar:ClientId" "<client id>" --project ACST.Api`. On a server set the `GoogleCalendar__ClientId` environment variable. A value in `ACST.Api/appsettings.json` has no effect, because the stage file in `Config/` overrides it. |
+| Web app | `GoogleAuth:ClientId` | `ACST.WebApp/wwwroot/appsettings.json`. Leave it blank to hide the Google option. |
+
+The client ID is public. Google sign-in does not use the client secret. **Never put the client secret in the web app**, because every visitor can read its files.
+
+### Adding another provider
+
+Account matching, linking, lockout and sessions are shared, and the database needs no change. For a provider such as GitHub:
+
+1. Implement `IExternalAuthProvider` in `ACST.Domain/Features/Auth/External/`. `VerifyAsync` must succeed only when the provider has proved both the identity and the ownership of the email.
+2. Register it next to `GoogleAuthProvider` in `FeatureManager.cs`.
+3. Add its request and endpoint, and pass its name and credential to `ExternalLoginHandler.SignInAsync`.
+4. Add its button to the sign-in and sign-up pages, and allow its addresses in the Content Security Policy in `ACST.WebApp/wwwroot/index.html`.
 
 ---
 
