@@ -36,30 +36,7 @@ public sealed class RegisterHandler : IRequestHandler<RegisterRequest, Result<Re
 
         if (existingUser is not null)
         {
-            if (existingUser.IsEmailVerified)
-            {
-                return Result<RegisterResponse>.Failure("Email is already registered.");
-            }
-
-            // Send the code first, so a blocked or failed request leaves the pending account unchanged.
-            var reissueResult = await _otpService.IssueAsync(existingUser, OtpPurpose.VerifyEmail, cancellationToken);
-            if (reissueResult.IsFailure)
-            {
-                return Result<RegisterResponse>.Failure(reissueResult.Message);
-            }
-
-            // Sending takes time. Never replace the password if the owner verified the account meanwhile.
-            await _context.Entry(existingUser).ReloadAsync(cancellationToken);
-            if (existingUser.IsEmailVerified)
-            {
-                return Result<RegisterResponse>.Failure("Email is already registered.");
-            }
-
-            existingUser.FullName = request.FullName;
-            existingUser.MobileNum = request.MobileNum;
-            existingUser.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
-            existingUser.UpdatedAt = now;
-            await _context.SaveChangesAsync(cancellationToken);
+            return await RegisterAgainAsync(existingUser, normalizedEmail, request, cancellationToken);
         }
         else
         {
@@ -84,7 +61,22 @@ public sealed class RegisterHandler : IRequestHandler<RegisterRequest, Result<Re
             };
 
             _context.TblUsers.Add(user);
-            await _context.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (OtpService.IsUniqueViolation(exception))
+            {
+                // Another request took this email first, so handle this one as a repeat registration.
+                _context.ChangeTracker.Clear();
+                var winner = await OtpService.FindActiveUserByEmailAsync(_context, normalizedEmail, cancellationToken: cancellationToken);
+                if (winner is null)
+                {
+                    throw;
+                }
+
+                return await RegisterAgainAsync(winner, normalizedEmail, request, cancellationToken);
+            }
 
             var issueResult = await _otpService.IssueAsync(user, OtpPurpose.VerifyEmail, cancellationToken);
             if (issueResult.IsFailure)
@@ -93,12 +85,69 @@ public sealed class RegisterHandler : IRequestHandler<RegisterRequest, Result<Re
             }
         }
 
-        return Result<RegisterResponse>.Success(
+        return CodeSent(normalizedEmail);
+    }
+
+    private async Task<Result<RegisterResponse>> RegisterAgainAsync(
+        TblUser user,
+        string normalizedEmail,
+        RegisterRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (user.IsEmailVerified)
+        {
+            return Result<RegisterResponse>.Failure("Email is already registered.");
+        }
+
+        // Send the code first, so a blocked or failed request leaves the pending account unchanged.
+        var reissueResult = await _otpService.IssueAsync(user, OtpPurpose.VerifyEmail, cancellationToken);
+        if (reissueResult.IsFailure)
+        {
+            return Result<RegisterResponse>.Failure(reissueResult.Message);
+        }
+
+        // Sending and hashing take time. Never replace the password if the owner verified the account meanwhile.
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+        return await TryReplacePendingDetailsAsync(user, request, passwordHash, cancellationToken)
+            ? CodeSent(normalizedEmail)
+            : Result<RegisterResponse>.Failure("Email is already registered.");
+    }
+
+    private async Task<bool> TryReplacePendingDetailsAsync(TblUser user, RegisterRequest request, string passwordHash, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        if (_context.Database.IsRelational())
+        {
+            // One statement checks and writes, so nothing can verify the account in between.
+            return await _context.TblUsers
+                .Where(existing => existing.UserId == user.UserId && existing.DeleteFlag != true && !existing.IsEmailVerified)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(existing => existing.FullName, request.FullName)
+                    .SetProperty(existing => existing.MobileNum, request.MobileNum)
+                    .SetProperty(existing => existing.PasswordHash, passwordHash)
+                    .SetProperty(existing => existing.UpdatedAt, now), cancellationToken) == 1;
+        }
+
+        await _context.Entry(user).ReloadAsync(cancellationToken);
+        if (user.IsEmailVerified)
+        {
+            return false;
+        }
+
+        user.FullName = request.FullName;
+        user.MobileNum = request.MobileNum;
+        user.PasswordHash = passwordHash;
+        user.UpdatedAt = now;
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private static Result<RegisterResponse> CodeSent(string normalizedEmail) =>
+        Result<RegisterResponse>.Success(
             new RegisterResponse
             {
                 Email = normalizedEmail,
                 RequiresVerification = true
             },
             "Verification code sent to your email.");
-    }
 }
