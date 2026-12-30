@@ -261,3 +261,46 @@ WHERE "PermissionId" IN (
 DELETE FROM public."TblPermission"
 WHERE "PermissionName" IN ('Permissions.Holidays.View', 'Permissions.Holidays.Manage');
 DROP TABLE IF EXISTS public."TblHoliday";
+
+-- Migration: External sign-in identities (006-google-sign-in)
+-- No list of providers here, so a new provider needs no schema change.
+CREATE TABLE IF NOT EXISTS public."TblUserExternalLogin" (
+  "Provider" text NOT NULL,
+  "SubjectId" text NOT NULL,
+  "UserId" integer NOT NULL,
+  "CreatedAt" timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT tbluserexternallogin_pkey PRIMARY KEY ("Provider", "SubjectId"),
+  CONSTRAINT tbluserexternallogin_user_id_fkey FOREIGN KEY ("UserId") REFERENCES public."TblUser"("UserId") ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_tbluserexternallogin_user_provider
+  ON public."TblUserExternalLogin" ("UserId", "Provider");
+
+-- No policies: Supabase's public API roles must never read or add sign-in links.
+ALTER TABLE public."TblUserExternalLogin" ENABLE ROW LEVEL SECURITY;
+
+-- Migration: One active account per email, ignoring letter case and surrounding spaces
+-- One block, so a conflict leaves every account unchanged.
+DO $$
+DECLARE
+  conflicting_user_ids text;
+BEGIN
+  SELECT string_agg(user_ids, '; ') INTO conflicting_user_ids
+  FROM (
+    SELECT string_agg("UserId"::text, ', ' ORDER BY "UserId") AS user_ids
+    FROM public."TblUser"
+    WHERE "Email" IS NOT NULL AND "DeleteFlag" IS NOT TRUE
+    GROUP BY lower(btrim("Email"))
+    HAVING count(*) > 1
+  ) duplicates;
+
+  IF conflicting_user_ids IS NOT NULL THEN
+    RAISE EXCEPTION 'Active accounts share an email. Resolve these UserId groups first: %', conflicting_user_ids;
+  END IF;
+
+  UPDATE public."TblUser" SET "Email" = lower(btrim("Email"))
+  WHERE "DeleteFlag" IS NOT TRUE AND "Email" <> lower(btrim("Email"));
+
+  CREATE UNIQUE INDEX IF NOT EXISTS ux_tbluser_email_active
+    ON public."TblUser" (lower(btrim("Email"))) WHERE "Email" IS NOT NULL AND "DeleteFlag" IS NOT TRUE;
+END $$;

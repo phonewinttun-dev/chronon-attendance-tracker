@@ -30,6 +30,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<TblUser> TblUsers { get; set; }
 
+    public virtual DbSet<TblUserExternalLogin> TblUserExternalLogins { get; set; }
+
     public virtual DbSet<TblUsertoken> TblUsertokens { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -210,6 +212,22 @@ public partial class AppDbContext : DbContext
             entity.HasOne(d => d.User).WithMany(p => p.TblOtpcodes)
                 .HasForeignKey(d => d.UserId)
                 .HasConstraintName("tblotpcode_user_id_fkey");
+        });
+
+        modelBuilder.Entity<TblUserExternalLogin>(entity =>
+        {
+            entity.HasKey(e => new { e.Provider, e.SubjectId }).HasName("tbluserexternallogin_pkey");
+
+            entity.ToTable("TblUserExternalLogin");
+
+            entity.HasIndex(e => new { e.UserId, e.Provider }, "ux_tbluserexternallogin_user_provider").IsUnique();
+
+            entity.Property(e => e.CreatedAt).HasDefaultValueSql("now()");
+
+            entity.HasOne(d => d.User).WithMany(p => p.TblUserExternalLogins)
+                .HasForeignKey(d => d.UserId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("tbluserexternallogin_user_id_fkey");
         });
 
         modelBuilder.Entity<TblUsertoken>(entity =>

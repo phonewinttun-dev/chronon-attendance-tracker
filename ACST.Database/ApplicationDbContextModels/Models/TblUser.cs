@@ -30,6 +30,8 @@ namespace ACST.Database.ApplicationDbContextModels.Models
 
         public virtual ICollection<TblOtpcode> TblOtpcodes { get; set; } = new List<TblOtpcode>();
 
+        public virtual ICollection<TblUserExternalLogin> TblUserExternalLogins { get; set; } = new List<TblUserExternalLogin>();
+
         public virtual ICollection<TblUsertoken> TblUsertokens { get; set; } = new List<TblUsertoken>();
 
         public virtual ICollection<TblSemester> TblSemesters { get; set; } = new List<TblSemester>();
