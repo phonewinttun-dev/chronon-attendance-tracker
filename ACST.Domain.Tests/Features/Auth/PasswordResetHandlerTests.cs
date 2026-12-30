@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using ACST.Database.ApplicationDbContextModels.Models;
 using ACST.Domain.DTOs.Auth;
+using ACST.Domain.Features.Auth.External;
 using ACST.Domain.Features.Auth.Otp;
 using FluentEmail.Core;
 using FluentEmail.Core.Defaults;
@@ -240,5 +241,37 @@ public class PasswordResetHandlerTests
         Assert.Equal(AuthMessages.AccountLocked, fifth.Message);
         var saved = await _context.TblUsers.SingleAsync(existing => existing.UserId == user.UserId);
         Assert.NotNull(saved.LockoutEnd);
+    }
+
+    [Fact]
+    [Trait("Category", "positive")]
+    [Trait("Category", "security")]
+    public async Task ResetPassword_GoogleOnlyAccount_SetsAFirstPasswordAndKeepsGoogleSignIn()
+    {
+        // Arrange
+        _context.TblRoles.Add(new TblRole { RoleId = 1, RoleName = "User", DeleteFlag = false });
+        await _context.SaveChangesAsync();
+        var google = new FakeExternalAuthProvider("Google") { Identity = new ExternalIdentity("subject", "google.only@example.com", "Google Only") };
+        var externalLogin = ExternalLoginTestKit.BuildHandler(_context, google);
+        await externalLogin.SignInAsync("Google", "credential");
+        await _forgotHandler.Handle(new ForgotPasswordRequest { Email = "google.only@example.com" }, CancellationToken.None);
+
+        // Act
+        var reset = await _resetHandler.Handle(new ResetPasswordRequest
+        {
+            Email = "google.only@example.com",
+            Code = ExtractCode(_sender.SentEmails[0].Body),
+            NewPassword = "FirstPassword123!",
+            ConfirmPassword = "FirstPassword123!"
+        }, CancellationToken.None);
+        var passwordLogin = await ExternalLoginTestKit.BuildAuthService(_context)
+            .LoginAsync(new LoginRequest { Email = "google.only@example.com", Password = "FirstPassword123!" });
+        var googleLogin = await externalLogin.SignInAsync("Google", "credential");
+
+        // Assert
+        Assert.True(reset.IsSuccess, reset.Message);
+        Assert.True(passwordLogin.IsSuccess, passwordLogin.Message);
+        Assert.True(googleLogin.IsSuccess, googleLogin.Message);
+        Assert.Equal(1, await _context.TblUsers.CountAsync());
     }
 }

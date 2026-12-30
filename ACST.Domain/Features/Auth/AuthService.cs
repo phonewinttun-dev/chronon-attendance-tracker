@@ -55,7 +55,14 @@ public sealed class AuthService : IAuthService
             return Result<LoginResponse>.Locked(AuthMessages.AccountLocked);
         }
 
-        if (!VerifyPassword(request.Password, user.PasswordHash ?? string.Empty))
+        if (string.IsNullOrEmpty(user.PasswordHash))
+        {
+            // There is no password to guess, so do not count this toward locking the owner out.
+            OtpService.BurnConstantTime();
+            return Result<LoginResponse>.Failure("Invalid email or password.");
+        }
+
+        if (!VerifyPassword(request.Password, user.PasswordHash))
         {
             user.FailedAuthAttempts++;
             user.UpdatedAt = now;

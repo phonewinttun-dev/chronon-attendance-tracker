@@ -476,6 +476,28 @@ public class AuthServiceTests
         Assert.All(tokens, tokenRow => Assert.True(tokenRow.IsRevoked));
     }
 
+    [Fact]
+    [Trait("Category", "security")]
+    public async Task LoginAsync_AccountWithoutPassword_IsRefusedGenericallyAndNeverLocks()
+    {
+        // Arrange
+        _context.TblUsers.Add(new TblUser { UserId = 77, Email = "google.only@example.com", PasswordHash = null, IsEmailVerified = true, DeleteFlag = false });
+        await _context.SaveChangesAsync();
+        var messages = new List<string>();
+
+        // Act
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            messages.Add((await _service.LoginAsync(new LoginRequest { Email = "google.only@example.com", Password = "Guess!123" })).Message);
+        }
+
+        // Assert
+        Assert.All(messages, message => Assert.Equal("Invalid email or password.", message));
+        var user = await _context.TblUsers.SingleAsync(existing => existing.UserId == 77);
+        Assert.Equal(0, user.FailedAuthAttempts);
+        Assert.Null(user.LockoutEnd);
+    }
+
     private class DummyTokenService : ITokenService
     {
         private int _counter;
