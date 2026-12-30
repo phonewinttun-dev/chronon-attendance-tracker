@@ -19,6 +19,8 @@ public static class AuthMessages
     public const string ForgotPasswordSent = "If an account exists for this email, a code has been sent.";
     public const string SendFailed = "We could not send the code. Please try again.";
     public const string AccountLocked = "Too many failed attempts. Your account is temporarily locked for 15 minutes. Please try again later.";
+
+    public static string ExternalSignInFailed(string providerName) => $"{providerName} sign-in could not be completed. Please try again or use your email and password.";
 }
 
 public sealed record RegisterRequest : IRequest<Result<RegisterResponse>>
@@ -69,6 +71,12 @@ public sealed record LoginRequest
     public string Password { get; set; } = string.Empty;
     public string? IpAddress { get; set; }
     public string? UserAgent { get; set; }
+}
+
+public sealed record GoogleLoginRequest : IRequest<Result<LoginResponse>>
+{
+    // Nullable, so a missing token gets the same answer as a refused one.
+    public string? IdToken { get; set; }
 }
 
 public sealed record LoginResponse

@@ -3,6 +3,7 @@ using System.Net.Mail;
 using ACST.Database.ApplicationDbContextModels.Models;
 using ACST.Domain.Features.Analytics;
 using ACST.Domain.Features.Auth;
+using ACST.Domain.Features.Auth.External;
 using ACST.Domain.Features.Auth.Otp;
 using ACST.Domain.Features.ClassSessions;
 using ACST.Domain.Features.GoogleCalendar;
@@ -57,6 +58,7 @@ public static class FeatureManager
 
         builder.Services.AddMediator(o => o.ServiceLifetime = ServiceLifetime.Scoped);
         builder.Services.AddScoped<OtpService>();
+        builder.Services.AddScoped<IExternalAuthProvider, GoogleAuthProvider>();
 
         builder.Services.AddScoped<ITokenService, TokenService>();
         builder.Services.AddScoped<IAuthService, AuthService>();

@@ -5,6 +5,7 @@ using ACST.Shared;
 using FluentEmail.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 
 namespace ACST.Domain.Features.Auth.Otp;
 
@@ -46,6 +47,9 @@ public sealed class OtpService
 
     public static bool IsAccountLocked(TblUser user, DateTime nowUtc) =>
         user.LockoutEnd is { } lockUntil && lockUntil > nowUtc;
+
+    internal static bool IsUniqueViolation(DbUpdateException exception) =>
+        exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };
 
     internal static Task<TblUser?> FindActiveUserByEmailAsync(
         AppDbContext context,

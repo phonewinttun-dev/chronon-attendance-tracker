@@ -65,6 +65,14 @@ public sealed class AuthController(IAuthService authService, IMediator mediator)
         return Ok(result);
     }
 
+    [HttpPost("google")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GoogleLogin([FromBody] GoogleLoginRequest request, CancellationToken cancellationToken = default)
+    {
+        var result = await mediator.Send(request, cancellationToken);
+        return result.IsSuccess ? Ok(result) : MapError(result);
+    }
+
     [HttpPost("refresh-token")]
     [EnableRateLimiting("session-policy")]
     public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequest request, CancellationToken cancellationToken = default)
